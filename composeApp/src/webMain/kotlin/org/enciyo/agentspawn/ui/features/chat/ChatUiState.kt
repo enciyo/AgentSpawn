@@ -69,6 +69,7 @@ data class InputState(
     val searchBranch: String = "",
     val isBranchLoading: Boolean = true,
     val targetBranch: String = "",
+    val autoCommit: Boolean = true,
     val isEnabled: Boolean = true,
     val isPending: Boolean = false,
 ) {
@@ -99,6 +100,10 @@ data class InputState(
 data class MessageState(
     val messages: List<AgentMessageDto> = emptyList(),
     val status: AgentStatus = AgentStatus.COMPLETED,
+    val diff: String? = null,
+    val isDiffLoading: Boolean = false,
+    val isDiffExpanded: Boolean = false,
+    val isApproving: Boolean = false,
     val errorMessage: String? = null,
     val isLoading: Boolean = false,
 )

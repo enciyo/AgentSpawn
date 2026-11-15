@@ -9,7 +9,9 @@ import io.ktor.server.sse.*
 import io.ktor.sse.*
 import io.ktor.utils.io.*
 import kotlinx.serialization.json.Json
+import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.AgentStreamEvent
+import org.enciyo.agentspawn.api.ApproveAgentRequest
 import kotlin.time.Duration.Companion.seconds
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.CreateAgentRequest
@@ -28,9 +30,13 @@ fun Route.agentRoute() = route(PATH) {
     get("logout") { logout(service) }
     get("list") { list(service) }
     get("{id}") { get(service) }
+    sse("events") { lifecycleEvents(service) }
     sse("{id}/stream") { stream(service) }
     post("create") { create(service) }
     post("resume") { resume(service) }
+    post("{id}/cancel") { cancel(service) }
+    get("{id}/diff") { diff(service) }
+    post("{id}/approve") { approve(service) }
     get("models") { models(service) }
     get("clear") { clear(service) }
 }.describe { tag(PATH) }
@@ -77,6 +83,16 @@ private suspend fun ServerSSESession.stream(service: AgentService) {
     )
 }
 
+private suspend fun ServerSSESession.lifecycleEvents(service: AgentService) {
+    heartbeat {
+        period = 15.seconds
+        event = ServerSentEvent(comments = "ping")
+    }
+    service.lifecycleEvents().collect { event ->
+        send(ServerSentEvent(data = Json.encodeToString(AgentLifecycleEvent.serializer(), event)))
+    }
+}
+
 private suspend fun ServerSSESession.send(event: AgentStreamEvent) =
     send(ServerSentEvent(data = Json.encodeToString(AgentStreamEvent.serializer(), event)))
 
@@ -90,6 +106,25 @@ private suspend fun RoutingContext.resume(service: AgentService) {
     val request = call.receive<ResumeAgentRequest>()
     val result = service.resume(request).getOrRespondError() ?: return
     call.respond(result)
+}
+
+private suspend fun RoutingContext.cancel(service: AgentService) {
+    val id = requiredId() ?: return
+    service.cancel(id).getOrRespondError() ?: return
+    call.respond(HttpStatusCode.OK)
+}
+
+private suspend fun RoutingContext.diff(service: AgentService) {
+    val id = requiredId() ?: return
+    val result = service.diff(id).getOrRespondError() ?: return
+    call.respond(result)
+}
+
+private suspend fun RoutingContext.approve(service: AgentService) {
+    val id = requiredId() ?: return
+    val request = runCatching { call.receive<ApproveAgentRequest>() }.getOrElse { ApproveAgentRequest() }
+    val result = service.approve(id, request).getOrRespondError() ?: return
+    call.respond(HttpStatusCode.Accepted, result)
 }
 
 private suspend fun RoutingContext.models(service: AgentService) {

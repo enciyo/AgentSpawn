@@ -68,6 +68,11 @@ class GithubService(
         gitCli.hasChangeList(workSpace = folder).bind()
     }
 
+    suspend fun diff(id: String) = either {
+        val folder = Folders.getProjectFolder(id)
+        gitCli.diff(workSpace = folder).bind().output
+    }
+
 
     suspend fun checkout(id: String, branch: String, ref: String) = either {
         val folder = Folders.getProjectFolder(id)

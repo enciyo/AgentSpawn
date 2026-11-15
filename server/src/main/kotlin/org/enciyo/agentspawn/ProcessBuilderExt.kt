@@ -19,8 +19,14 @@ suspend fun String.exec(
     env: Map<String, String> = emptyMap(),
 ) = runCatching {
     val process = startShellProcess(trim(), workingDir, env)
-    withContext(Dispatchers.IO) {
-        collectProcessOutput(process, timeout, interruptible)
+    try {
+        withContext(Dispatchers.IO) {
+            collectProcessOutput(process, timeout, interruptible)
+        }
+    } catch (e: CancellationException) {
+        process.destroy()
+        if (process.isAlive) process.destroyForcibly()
+        throw e
     }
 }
     .onSuccess {

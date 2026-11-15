@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 enum class AgentStatus {
     PENDING,
     RUNNING,
+    AWAITING_APPROVAL,
     COMPLETED,
     FAILED,
     CANCELLED;

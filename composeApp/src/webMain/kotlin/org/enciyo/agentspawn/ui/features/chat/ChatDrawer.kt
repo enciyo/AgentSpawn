@@ -253,6 +253,7 @@ private fun AgentItem(
         RUNNING -> AppItemLeading.Loading(Icons.Default.Circle)
         FAILED -> AppItemLeading.Image(Icons.Default.BuildCircle, tint = MaterialTheme.colorScheme.error)
         CANCELLED -> AppItemLeading.Image(Icons.Default.Cancel, tint = MaterialTheme.colorScheme.error)
+        AWAITING_APPROVAL -> AppItemLeading.Image(Icons.Default.PauseCircleOutline, tint = MaterialTheme.colorScheme.primary)
     }
     AppItem(
         state = AppItemState(

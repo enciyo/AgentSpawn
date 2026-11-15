@@ -7,4 +7,5 @@ data class ResumeAgentRequest(
     val prompt: String,
     val model: String,
     val id: String,
+    val autoCommit: Boolean = true,
 )

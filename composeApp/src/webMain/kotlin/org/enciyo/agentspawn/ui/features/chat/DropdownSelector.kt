@@ -35,6 +35,7 @@ internal fun DropdownSelector(
     searchQuery: String,
     onSearch: (String) -> Unit,
     onExpand: () -> Unit = {},
+    displayText: (String) -> String = { it },
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -50,7 +51,7 @@ internal fun DropdownSelector(
 
     Box(modifier = modifier) {
         DropdownChip(
-            text = selectedItem,
+            text = displayText(selectedItem),
             isEnable = isEnable,
             onClick = {
                 expanded = true

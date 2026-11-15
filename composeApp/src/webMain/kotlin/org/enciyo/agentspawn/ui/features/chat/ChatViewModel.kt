@@ -104,10 +104,15 @@ class ChatViewModel(
             client.searchBranch(branch, state.value.input.selectedRepository)
                 .onRight {
                     updateInput {
+                        val newBranch = if (autoSelect) it.firstOrNull().orEmpty() else selectedBranch
                         copy(
                             isBranchLoading = false,
                             branches = it,
-                            selectedBranch = if (autoSelect) it.firstOrNull().orEmpty() else selectedBranch
+                            selectedBranch = newBranch,
+                            // Repo+branch seçilince targetBranch boşsa auto-generate et
+                            targetBranch = if (autoSelect && targetBranch.isBlank() && it.isNotEmpty())
+                                generateBranchName(text)
+                            else targetBranch,
                         )
                     }
                 }
@@ -118,15 +123,94 @@ class ChatViewModel(
         }
     }
 
-    /** Polls the agent list while the tab is visible; no requests are made while it is hidden. */
+    /** Observes the agent lifecycle events via SSE while the tab is visible; stream is cancelled while hidden. */
     fun onVisibilityChanged(isVisible: Boolean) {
-        if (isVisible) pollAgents() else cancel(KEY_AGENTS)
+        if (isVisible) observeLifecycle() else cancel(KEY_LIFECYCLE)
     }
 
-    private fun pollAgents() {
-        poll(KEY_AGENTS, AGENTS_POLL_MS) {
+    private fun observeLifecycle() {
+        relaunch(KEY_LIFECYCLE) {
             updateDrawer { copy(isLoading = providerGroups.isEmpty() && agents.isEmpty()) }
             refreshProviderGroups()
+            while (isActive) {
+                try {
+                    client.streamLifecycleEvents()
+                        .collect { event -> handleLifecycleEvent(event) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    delay(RECONNECT_DELAY_MS)
+                }
+            }
+        }
+    }
+
+    private fun handleLifecycleEvent(event: AgentLifecycleEvent) {
+        when (event) {
+            is AgentLifecycleEvent.AgentCreated -> {
+                val agent = event.agent
+                val providerId = ProviderCatalog.byId(agent.provider)?.id
+                    ?: agent.provider.ifBlank { AgentProvider.Cursor.name }
+                updateDrawer {
+                    val updated = providerGroups.map { group ->
+                        if (!group.provider.id.equals(providerId, ignoreCase = true)) group
+                        else group.copy(
+                            isLoggedIn = true,
+                            agents = listOf(agent) + group.agents.filterNot { it.id == agent.id },
+                        )
+                    }.let { groups ->
+                        if (groups.any { it.provider.id.equals(providerId, ignoreCase = true) }) groups
+                        else groups + ProviderGroup(
+                            provider = ProviderCatalog.byId(providerId) ?: ProviderInfo(providerId, providerId, null),
+                            isLoggedIn = true,
+                            agents = listOf(agent),
+                        )
+                    }
+                    copy(providerGroups = updated)
+                }
+            }
+            is AgentLifecycleEvent.AgentStatusChanged -> {
+                updateDrawer {
+                    val updated = providerGroups.map { group ->
+                        group.copy(
+                            agents = group.agents.map { agent ->
+                                if (agent.id == event.id) agent.copy(status = event.status) else agent
+                            }
+                        )
+                    }
+                    copy(providerGroups = updated)
+                }
+                if (state.value.drawer.selectedAgentId == event.id) {
+                    updateMessage {
+                        copy(
+                            status = event.status,
+                            isLoading = event.status.isActive,
+                        )
+                    }
+                    if (event.status == AgentStatus.AWAITING_APPROVAL) {
+                        loadDiff(event.id)
+                    }
+                }
+            }
+            is AgentLifecycleEvent.ProviderAuthChanged -> {
+                loggedInIds = if (event.isLoggedIn) {
+                    (loggedInIds ?: emptySet()) + event.provider
+                } else {
+                    (loggedInIds ?: emptySet()) - event.provider
+                }
+                updateDrawer {
+                    val updated = providerGroups.map { group ->
+                        if (group.provider.id.equals(event.provider, ignoreCase = true) ||
+                            group.provider.agentProvider?.name.equals(event.provider, ignoreCase = true)
+                        ) {
+                            group.copy(isLoggedIn = event.isLoggedIn)
+                        } else {
+                            group
+                        }
+                    }
+                    copy(providerGroups = updated)
+                }
+            }
         }
     }
 
@@ -211,6 +295,7 @@ class ChatViewModel(
         relaunch(KEY_AGENT) {
             val content = fetchAgent(id) ?: return@relaunch
             if (content.status.isActive) streamAgent(id)
+            else if (content.status == AgentStatus.AWAITING_APPROVAL) loadDiff(id)
         }
     }
 
@@ -385,7 +470,16 @@ class ChatViewModel(
     }
 
     fun onInputChange(text: String) {
-        updateInput { copy(text = text) }
+        updateInput {
+            // Kullanıcı targetBranch'ı elle düzenlemediyse (auto-generated prefix) → güncelle
+            val autoGenerated = targetBranch.isBlank() ||
+                targetBranch.startsWith("feature/") && targetBranch.contains("-ai-")
+            if (autoGenerated && branches.isNotEmpty()) {
+                copy(text = text, targetBranch = ChatViewModel.generateBranchName(text))
+            } else {
+                copy(text = text)
+            }
+        }
     }
 
     fun onSendMessage() {
@@ -456,6 +550,54 @@ class ChatViewModel(
 
     // region Agent Operations
 
+    fun onCancelAgent() {
+        val agentId = state.value.drawer.selectedAgentId.orEmpty()
+        if (agentId.isBlank()) return
+        viewModelScope.launch {
+            client.cancelAgent(agentId)
+                .onLeft { emitError(it) }
+        }
+    }
+
+    fun onToggleAutoCommit() {
+        updateInput { copy(autoCommit = !autoCommit) }
+    }
+
+    fun onToggleDiffExpanded() {
+        updateMessage { copy(isDiffExpanded = !isDiffExpanded) }
+    }
+
+    fun loadDiff(id: String = state.value.drawer.selectedAgentId.orEmpty()) {
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            updateMessage { copy(isDiffLoading = true) }
+            client.getAgentDiff(id)
+                .onRight { diffDto ->
+                    updateMessage { copy(diff = diffDto.diff, isDiffLoading = false) }
+                }
+                .onLeft {
+                    updateMessage { copy(isDiffLoading = false) }
+                    emitError(it)
+                }
+        }
+    }
+
+    fun onApproveAgent() {
+        val id = state.value.drawer.selectedAgentId.orEmpty()
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            updateMessage { copy(isApproving = true) }
+            client.approveAgent(id)
+                .onRight {
+                    updateMessage { copy(isApproving = false, status = AgentStatus.RUNNING) }
+                }
+                .onLeft {
+                    updateMessage { copy(isApproving = false) }
+                    emitError(it)
+                }
+        }
+    }
+
     private fun resume() {
         viewModelScope.launch {
             val input = state.value.input
@@ -470,7 +612,12 @@ class ChatViewModel(
                 )
             ) ?: return@launch
 
-            val req = ResumeAgentRequest(prompt = input.text, id = agentId, model = input.selectedModel.lowercase())
+            val req = ResumeAgentRequest(
+                prompt = input.text,
+                id = agentId,
+                model = input.selectedModel.lowercase(),
+                autoCommit = input.autoCommit,
+            )
             postPendingMessage()
             client.resumeAgent(req).handleAgentResult()
         }
@@ -485,7 +632,6 @@ class ChatViewModel(
                     input.text.isNotEmpty() to "Please enter prompt",
                     input.selectedRepository.isNotEmpty() to "Please select repository",
                     input.selectedBranch.isNotEmpty() to "Please enter ref",
-                    input.targetBranch.isNotEmpty() to "Please enter branch name",
                 )
             ) ?: return@launch
 
@@ -496,13 +642,17 @@ class ChatViewModel(
                 return@launch
             }
 
+            // targetBranch boşsa kullanıcı hiç dokunmamış → auto-generate
+            val branchName = input.targetBranch.ifBlank { generateBranchName(input.text) }
+
             val req = CreateAgentRequest(
                 prompt = input.text,
                 repository = input.selectedRepository,
                 ref = input.selectedBranch,
-                branchName = input.targetBranch,
+                branchName = branchName,
                 provider = apiProvider.name,
-                model = input.selectedModel.lowercase()
+                model = input.selectedModel.lowercase(),
+                autoCommit = input.autoCommit,
             )
             postPendingMessage()
             client.createAgent(req).handleAgentResult()
@@ -543,6 +693,10 @@ class ChatViewModel(
             startStream(agent.id)
         }
         onLeft {
+            // postPendingMessage() kilitlemişti (PENDING + input disabled); hata olursa serbest bırak,
+            // yoksa repo/branch alanları kalıcı olarak kapalı kalır.
+            updateMessage { copy(status = AgentStatus.COMPLETED, isLoading = false) }
+            updateInput { copy(isEnabled = true, isPending = false) }
             emitError(it)
         }
     }
@@ -569,15 +723,6 @@ class ChatViewModel(
         jobs[key] = viewModelScope.launch(block = block)
     }
 
-    private fun poll(key: String, interval: Long = 5000L, action: suspend () -> Unit) {
-        relaunch(key) {
-            while (isActive) {
-                action()
-                delay(interval)
-            }
-        }
-    }
-
     private fun cancel(key: String) {
         jobs[key]?.cancel()
         jobs.remove(key)
@@ -600,9 +745,30 @@ class ChatViewModel(
     companion object {
         private const val KEY_REPOS = "repos"
         private const val KEY_BRANCHES = "branches"
-        private const val KEY_AGENTS = "agents"
+        private const val KEY_LIFECYCLE = "lifecycle"
         private const val KEY_AGENT = "agent"
-        private const val AGENTS_POLL_MS = 15_000L
+        private const val RECONNECT_DELAY_MS = 5_000L
         private const val SEARCH_DEBOUNCE_MS = 400L
+
+        /**
+         * Prompttan okunabilir bir branch adı üretir.
+         * Pattern: feature/{slug}-ai-{NNN}
+         * Örnek: feature/add-login-ai-042
+         */
+        fun generateBranchName(prompt: String): String {
+            val slug = prompt
+                .lowercase()
+                .replace(Regex("[^a-z0-9\\s-]"), "")   // özel karakterleri temizle
+                .trim()
+                .split(Regex("\\s+"))
+                .filter { it.isNotBlank() }
+                .take(3)                                 // ilk 3 kelime
+                .joinToString("-")
+                .take(30)                               // max 30 karakter
+                .trimEnd('-')
+                .ifBlank { "task" }
+            val counter = (kotlin.time.Clock.System.now().toEpochMilliseconds() % 1000).toString().padStart(3, '0')
+            return "feature/$slug-ai-$counter"
+        }
     }
 }

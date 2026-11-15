@@ -5,18 +5,24 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -43,6 +49,8 @@ data class StatusLineActions(
     val onSelectModel: (String) -> Unit,
     val onSearchModel: (String) -> Unit,
     val onSendMessage: () -> Unit,
+    val onCancelAgent: () -> Unit = {},
+    val onToggleAutoCommit: () -> Unit = {},
 )
 
 @Composable
@@ -52,6 +60,7 @@ internal fun StatusLine(
     selectedProvider: String,
     providers: List<String>,
     isChatStarted: Boolean,
+    isChatRunning: Boolean = false,
     isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -59,7 +68,13 @@ internal fun StatusLine(
     val canEditProvider = !isChatStarted && !isLoading
     val canInteract = !isLoading
     val hasProvider = selectedProvider.isNotBlank()
-    val scrollState = rememberScrollState()
+    var contextOpen by remember { mutableStateOf(false) }
+    val hasContext = state.isVisibleRepositorySelection || state.isVisibleBranchSelection
+    val contextLabel = listOf(
+        state.selectedRepository.substringAfter('/'),
+        state.selectedBranch,
+    ).filter { it.isNotBlank() }.joinToString(" \u00B7 ").ifBlank { "Repository" }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -68,55 +83,100 @@ internal fun StatusLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .horizontalScroll(scrollState),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
-        ) {
-            AnimatedVisibility(state.isVisibleRepositorySelection) {
-                DropdownSelector(
-                    items = state.repositories,
-                    selectedItem = state.selectedRepository,
-                    isEnable = canEditRepoBranch,
-                    onItemSelected = actions.onSelectRepo,
-                    searchQuery = state.searchRepo,
-                    onSearch = actions.onSearchRepo,
-                    onExpand = actions.onExpandRepo,
-                    isLoading = state.isRepoLoading,
-                )
-            }
-            AnimatedVisibility(state.isVisibleBranchSelection) {
-                DropdownSelector(
-                    items = state.branches,
-                    selectedItem = state.selectedBranch,
-                    isEnable = canEditRepoBranch,
-                    onItemSelected = actions.onSelectBranch,
-                    searchQuery = state.searchBranch,
-                    onSearch = actions.onSearchBranch,
-                    onExpand = actions.onExpandBranch,
-                    isLoading = state.isBranchLoading,
-                )
-            }
-            AnimatedVisibility(state.isVisibleTargetBranch(isChatStarted)) {
-                TargetBranch(
-                    value = state.targetBranch,
-                    onValueChange = actions.onChangeTargetBranch,
-                    isEnabled = canEditRepoBranch,
-                )
+        AnimatedVisibility(hasContext, modifier = Modifier.weight(1f, fill = false)) {
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { contextOpen = true }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Sync,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = contextLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                DropdownMenu(
+                    expanded = contextOpen,
+                    onDismissRequest = { contextOpen = false },
+                    modifier = Modifier.width(320.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PopoverRow("Repository") {
+                            DropdownSelector(
+                                items = state.repositories,
+                                selectedItem = state.selectedRepository,
+                                isEnable = canEditRepoBranch,
+                                onItemSelected = actions.onSelectRepo,
+                                searchQuery = state.searchRepo,
+                                onSearch = actions.onSearchRepo,
+                                onExpand = actions.onExpandRepo,
+                                isLoading = state.isRepoLoading,
+                                displayText = { it.substringAfter('/') },
+                            )
+                        }
+                        PopoverRow("Base branch") {
+                            DropdownSelector(
+                                items = state.branches,
+                                selectedItem = state.selectedBranch,
+                                isEnable = canEditRepoBranch,
+                                onItemSelected = actions.onSelectBranch,
+                                searchQuery = state.searchBranch,
+                                onSearch = actions.onSearchBranch,
+                                onExpand = actions.onExpandBranch,
+                                isLoading = state.isBranchLoading,
+                            )
+                        }
+                        if (state.isVisibleTargetBranch(isChatStarted)) {
+                            PopoverRow("Target branch") {
+                                TargetBranch(
+                                    value = state.targetBranch,
+                                    onValueChange = actions.onChangeTargetBranch,
+                                    isEnabled = canEditRepoBranch,
+                                )
+                            }
+                        }
+                        if (!isChatStarted) {
+                            PopoverRow("Auto-PR") {
+                                Switch(
+                                    checked = state.autoCommit,
+                                    onCheckedChange = { actions.onToggleAutoCommit() },
+                                    enabled = canEditRepoBranch,
+                                    modifier = Modifier.scale(0.7f),
+                                )
+                            }
+                        }
+                        PopoverRow("Provider") {
+                            ProviderSelector(
+                                selectedProvider = selectedProvider,
+                                providers = providers,
+                                onSelectProvider = actions.onSelectProvider,
+                                isEnable = canEditProvider,
+                            )
+                        }
+                    }
+                }
             }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProviderSelector(
-                selectedProvider = selectedProvider,
-                providers = providers,
-                onSelectProvider = actions.onSelectProvider,
-                isEnable = canEditProvider,
-            )
             ModelSelector(
                 selectedModel = state.selectedModel,
                 models = state.filteredModels,
@@ -125,7 +185,31 @@ internal fun StatusLine(
                 searchQuery = state.searchModel,
                 isEnable = canInteract && hasProvider,
                 visible = hasProvider && (state.filteredModels.isNotEmpty() || state.searchModel.isNotBlank()),
+                providerLabel = selectedProvider,
             )
+            AnimatedVisibility(isChatRunning) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f))
+                        .clickable(onClick = actions.onCancelAgent)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Cancel,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.error,
+                        contentDescription = "Cancel Run",
+                    )
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
             AnimatedVisibility(state.isVisibleSendButton && canInteract) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Default.Send,
@@ -136,6 +220,22 @@ internal fun StatusLine(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PopoverRow(label: String, content: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(contentAlignment = Alignment.CenterEnd) { content() }
     }
 }
 
@@ -179,6 +279,7 @@ private fun ModelSelector(
     onSearchModel: (String) -> Unit,
     isEnable: Boolean,
     visible: Boolean,
+    providerLabel: String = "",
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -193,6 +294,10 @@ private fun ModelSelector(
             onSearch = onSearchModel,
             searchQuery = searchQuery,
             isLoading = false,
+            displayText = {
+                val name = it.replace(Regex("-\\d{8}$"), "")
+                if (providerLabel.isBlank()) name else "$providerLabel \u00B7 $name"
+            },
         )
     }
 }
@@ -231,16 +336,16 @@ private fun TargetBranch(
             value = value,
             onValueChange = onValueChange,
             isEnabled = isEnabled,
-            placeholder = "Enter target branch",
+            placeholder = "feature/...-ai-NNN",
             textStyle = MaterialTheme.typography.bodySmall,
             contentPadding = PaddingValues(vertical = 0.dp),
             line = 1,
             modifier = Modifier
-                .widthIn(min = fieldWidthDp, max = 200.dp)
+                .widthIn(min = fieldWidthDp, max = 320.dp)
                 .onSizeChanged { size ->
                     val measured = with(density) { size.width.toDp() }
                     if (measured > fieldWidthDp) {
-                        fieldWidthDp = minOf(measured, 200.dp)
+                        fieldWidthDp = minOf(measured, 320.dp)
                     }
                 }
                 .onPreviewKeyEvent {

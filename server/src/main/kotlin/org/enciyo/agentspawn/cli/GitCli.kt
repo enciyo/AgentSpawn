@@ -20,6 +20,8 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
             Command("branch -a | grep -q '$branch' && echo 'true' || echo 'false'")
 
         data class Pull(val branch: String) : Command("pull origin $branch")
+        data object AddIntent : Command("add -A -N")
+        data object Diff : Command("diff")
 
     }
 
@@ -73,6 +75,20 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
             timeout = GIT_TIMEOUT
         ).bind()
         status.output.toIntOrNull()?.let { it > 0 } ?: false
+    }
+
+    suspend fun diff(workSpace: String) = either {
+        // Mark untracked files as intent-to-add so git diff includes them
+        run(
+            GitCommand.Workspace(workSpace),
+            GitCommand.AddIntent,
+            timeout = GIT_TIMEOUT,
+        )
+        run(
+            GitCommand.Workspace(workSpace),
+            GitCommand.Diff,
+            timeout = GIT_TIMEOUT,
+        ).bind()
     }
 
 }

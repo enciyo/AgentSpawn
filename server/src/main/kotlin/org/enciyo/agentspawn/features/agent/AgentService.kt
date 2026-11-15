@@ -3,7 +3,9 @@ package org.enciyo.agentspawn.features.agent
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.raise.either
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
@@ -11,10 +13,13 @@ import kotlinx.coroutines.launch
 import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.TtlCache
 import org.enciyo.agentspawn.api.AgentContentDto
+import org.enciyo.agentspawn.api.AgentDiffDto
 import org.enciyo.agentspawn.api.AgentDto
+import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.AgentStatus
 import org.enciyo.agentspawn.api.AgentStreamEvent
+import org.enciyo.agentspawn.api.ApproveAgentRequest
 import org.enciyo.agentspawn.api.CreateAgentRequest
 import org.enciyo.agentspawn.api.ResumeAgentRequest
 import org.enciyo.agentspawn.api.ShellResult
@@ -27,6 +32,7 @@ import org.enciyo.agentspawn.cli.agent.provide
 import org.enciyo.agentspawn.features.agent.model.Agent
 import org.enciyo.agentspawn.features.github.GithubService
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -43,6 +49,7 @@ class AgentService(
     private val statusCache = TtlCache<String, ShellResult>(1.minutes)
     private val modelsCache = TtlCache<String, List<String>>(30.minutes)
     private val historyCache = TtlCache<String, List<SessionUpdate>>(1.hours)
+    private val activeJobs = ConcurrentHashMap<String, Job>()
 
     init {
         sync()
@@ -115,6 +122,7 @@ class AgentService(
             lastModel = request.model
         )
         val saved = agentRepository.addAgent(agent)
+        streamHub.emitLifecycle(AgentLifecycleEvent.AgentCreated(saved))
         launchRun(saved.id) {
             provision(saved.id, request)
         }
@@ -124,9 +132,8 @@ class AgentService(
     private suspend fun provision(chatId: String, request: CreateAgentRequest) = either {
         // Cloning
         githubService.clone(id = chatId, repoUrl = request.repository).bind()
-        // Agent resume chat
         val provider = request.provider.provide()
-        val isPushed = resumeProvision(
+        val hasChanges = executeAgentCoding(
             provider = provider,
             chatId = chatId,
             sessionId = null,
@@ -135,49 +142,119 @@ class AgentService(
             ref = request.ref,
             model = request.model,
         ).bind()
-        if (isPushed.not()) return@either null
-        val pushBody = acp { provider.acp.ask(projectDir(chatId), Prompt.generatePullRequestBodyPrompt, ONE_OFF_MODEL) }.bind()
-        val title = acp { provider.acp.ask(projectDir(chatId), Prompt.generatePullRequestTitlePrompt, ONE_OFF_MODEL) }.bind()
-        githubService.createPullRequest(
-            repoUrl = request.repository,
-            title = title,
-            body = pushBody,
-            head = request.branchName,
-            base = request.ref
-        )
+        if (!hasChanges) return@either AgentStatus.COMPLETED
+        if (!request.autoCommit) {
+            return@either AgentStatus.AWAITING_APPROVAL
+        }
+        commitPushAndCreatePr(
+            provider = provider,
+            chatId = chatId,
+            repository = request.repository,
+            branchName = request.branchName,
+            ref = request.ref,
+        ).bind()
+        AgentStatus.COMPLETED
     }
 
-    private suspend fun resumeProvision(
+    private suspend fun executeAgentCoding(
         provider: AgentCli,
         chatId: String,
         sessionId: String?,
         prompt: String,
         branchName: String,
         ref: String,
-        model: String
+        model: String,
     ) = either {
         githubService.checkout(id = chatId, branch = branchName, ref = ref).bind()
         runAgent(provider, chatId, sessionId, prompt, model).bind()
-        val hasChangeList = githubService.hasChangelist(chatId).bind()
-        if (!hasChangeList) return@either false
-        val commitMessage = acp { provider.acp.ask(projectDir(chatId), Prompt.generateCommitMessagePrompt, ONE_OFF_MODEL) }.bind()
+        githubService.hasChangelist(chatId).bind()
+    }
+
+    private suspend fun commitPushAndCreatePr(
+        provider: AgentCli,
+        chatId: String,
+        repository: String,
+        branchName: String,
+        ref: String,
+        customCommitMessage: String? = null,
+        customPrTitle: String? = null,
+        customPrBody: String? = null,
+    ) = either {
+        val commitMessage = customCommitMessage?.ifBlank { null }
+            ?: acp { provider.acp.ask(projectDir(chatId), Prompt.generateCommitMessagePrompt, ONE_OFF_MODEL) }.bind()
         githubService.push(id = chatId, message = commitMessage, branch = branchName).bind()
-        true
+        val prBody = customPrBody?.ifBlank { null }
+            ?: acp { provider.acp.ask(projectDir(chatId), Prompt.generatePullRequestBodyPrompt, ONE_OFF_MODEL) }.bind()
+        val prTitle = customPrTitle?.ifBlank { null }
+            ?: acp { provider.acp.ask(projectDir(chatId), Prompt.generatePullRequestTitlePrompt, ONE_OFF_MODEL) }.bind()
+        githubService.createPullRequest(
+            repoUrl = repository,
+            title = prTitle,
+            body = prBody,
+            head = branchName,
+            base = ref,
+        ).bind()
     }
 
     suspend fun resume(request: ResumeAgentRequest) = either {
         val agent = agentRepository.agentById(request.id) ?: raise(AppError.NotFound("Agent not found: ${request.id}"))
         if (agent.status.isActive) raise(AppError.Conflict("Agent is already running: ${request.id}"))
+        val provider = agent.provider.provide()
         launchRun(agent.id) {
-            resumeProvision(
-                provider = agent.provider.provide(),
+            val hasChanges = executeAgentCoding(
+                provider = provider,
                 chatId = agent.id,
                 sessionId = agent.sessionKey,
                 prompt = request.prompt,
                 branchName = agent.branchName,
                 ref = agent.ref,
                 model = request.model.ifEmpty { agent.lastModel },
-            )
+            ).bind()
+            if (!hasChanges) return@launchRun Either.Right(AgentStatus.COMPLETED)
+            if (!request.autoCommit) {
+                return@launchRun Either.Right(AgentStatus.AWAITING_APPROVAL)
+            }
+            commitPushAndCreatePr(
+                provider = provider,
+                chatId = agent.id,
+                repository = agent.repository,
+                branchName = agent.branchName,
+                ref = agent.ref,
+            ).bind()
+            Either.Right(AgentStatus.COMPLETED)
+        }
+        agent.copy(status = AgentStatus.RUNNING)
+    }
+
+    suspend fun diff(chatId: String): Either<AppError, AgentDiffDto> = either {
+        agentRepository.agentById(chatId) ?: raise(AppError.NotFound("Agent not found: $chatId"))
+        val hasChanges = githubService.hasChangelist(chatId).bind()
+        val diffOutput = if (hasChanges) githubService.diff(chatId).bind() else ""
+        AgentDiffDto(
+            id = chatId,
+            diff = diffOutput,
+            hasChanges = hasChanges,
+        )
+    }
+
+    suspend fun approve(chatId: String, request: ApproveAgentRequest): Either<AppError, AgentDto> = either {
+        val agent = agentRepository.agentById(chatId) ?: raise(AppError.NotFound("Agent not found: $chatId"))
+        if (agent.status != AgentStatus.AWAITING_APPROVAL) {
+            raise(AppError.Conflict("Agent is not awaiting approval: $chatId (current status: ${agent.status})"))
+        }
+        val provider = agent.provider.provide()
+        launchRun(agent.id) {
+            commitPushAndCreatePr(
+                provider = provider,
+                chatId = agent.id,
+                repository = agent.repository,
+                branchName = agent.branchName,
+                ref = agent.ref,
+                customCommitMessage = request.commitMessage,
+                customPrTitle = request.prTitle,
+                customPrBody = request.prBody,
+            ).bind()
+            Either.Right(AgentStatus.COMPLETED)
         }
         agent.copy(status = AgentStatus.RUNNING)
     }
@@ -189,6 +266,19 @@ class AgentService(
         flowOf(AgentStreamEvent.Done(agent.status))
     }
 
+    suspend fun cancel(id: String): Either<AppError, Unit> = either {
+        val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
+        if (!agent.status.isActive) return@either
+        val job = activeJobs.remove(id)
+        if (job != null && job.isActive) {
+            job.cancel(CancellationException("Cancelled by user"))
+        } else {
+            agentRepository.updateStatus(id, AgentStatus.CANCELLED)
+            streamHub.finish(id, AgentStatus.CANCELLED)
+            streamHub.emitLifecycle(AgentLifecycleEvent.AgentStatusChanged(id, AgentStatus.CANCELLED))
+        }
+    }
+
     /**
      * Starts the run in the background and publishes its events to [streamHub].
      * The hub is opened before the request returns so the client can connect to the stream right after.
@@ -196,18 +286,28 @@ class AgentService(
     private fun launchRun(chatId: String, block: suspend () -> Either<AppError, *>) {
         historyCache.invalidate(chatId)
         streamHub.start(chatId)
-        launch {
+        val job = launch {
             var status = AgentStatus.FAILED
             try {
                 agentRepository.updateStatus(chatId, AgentStatus.RUNNING)
+                streamHub.emitLifecycle(AgentLifecycleEvent.AgentStatusChanged(chatId, AgentStatus.RUNNING))
                 block()
                     .onLeft { streamHub.emit(chatId, AgentStreamEvent.Error(it.message)) }
-                    .onRight { status = AgentStatus.COMPLETED }
+                    .onRight { result ->
+                        status = if (result == AgentStatus.AWAITING_APPROVAL) AgentStatus.AWAITING_APPROVAL else AgentStatus.COMPLETED
+                    }
+            } catch (e: CancellationException) {
+                status = AgentStatus.CANCELLED
+                streamHub.emit(chatId, AgentStreamEvent.Error("Run was cancelled by user"))
+                throw e
             } finally {
+                activeJobs.remove(chatId)
                 agentRepository.updateStatus(chatId, status)
                 streamHub.finish(chatId, status)
+                streamHub.emitLifecycle(AgentLifecycleEvent.AgentStatusChanged(chatId, status))
             }
         }
+        activeJobs[chatId] = job
     }
 
     private suspend fun runAgent(
@@ -235,6 +335,7 @@ class AgentService(
 
     suspend fun logout(provider: String) = provider.provide().logout()
         .also { statusCache.invalidate(provider) }
+        .onRight { streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, false)) }
 
     /** Only a logged-in result is cached; while waiting for login, every poll asks the CLI. */
     suspend fun status(provider: String): Either<AppError, ShellResult> = statusCache.getOrLoad(provider) {
@@ -250,6 +351,9 @@ class AgentService(
 
     suspend fun login(provider: String) = provider.provide().login()
         .also { statusCache.invalidate(provider) }
+        .onRight { streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
+
+    fun lifecycleEvents(): Flow<AgentLifecycleEvent> = streamHub.subscribeLifecycle()
 
     // In Cursor every call leaves an empty session under ~/.cursor/acp-sessions; the cache limits that too
     suspend fun models(provider: String) = modelsCache.getOrLoad(provider) { acp { provider.provide().acp.models(Folders.HOME) } }

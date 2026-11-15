@@ -2,7 +2,9 @@ package org.enciyo.agentspawn.features.agent
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.transformWhile
+import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.AgentStatus
 import org.enciyo.agentspawn.api.AgentStreamEvent
 import org.enciyo.agentspawn.api.acp.SessionUpdate
@@ -16,6 +18,13 @@ import java.util.concurrent.ConcurrentHashMap
 class AgentStreamHub {
     private val runs = ConcurrentHashMap<String, MutableSharedFlow<AgentStreamEvent>>()
     private val lastRuns = ConcurrentHashMap<String, List<SessionUpdate>>()
+    private val lifecycleEvents = MutableSharedFlow<AgentLifecycleEvent>(extraBufferCapacity = 64)
+
+    fun emitLifecycle(event: AgentLifecycleEvent) {
+        lifecycleEvents.tryEmit(event)
+    }
+
+    fun subscribeLifecycle(): Flow<AgentLifecycleEvent> = lifecycleEvents.asSharedFlow()
 
     fun start(id: String) {
         runs[id] = MutableSharedFlow(replay = MAX_REPLAY)

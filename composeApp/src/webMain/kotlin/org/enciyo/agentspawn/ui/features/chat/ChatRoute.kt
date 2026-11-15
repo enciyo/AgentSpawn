@@ -9,12 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -22,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.enciyo.agentspawn.api.AgentDto
+import org.enciyo.agentspawn.api.AgentStatus
 import org.enciyo.agentspawn.ui.design.DrawerTokens
 import org.enciyo.agentspawn.ui.features.components.DisplayScreen
 import org.enciyo.agentspawn.ui.features.customize.CustomizeScreen
@@ -97,6 +98,8 @@ fun ChatRoute(
             onSelectModel = viewModel::onSelectModel,
             onSearchModel = viewModel::onSearchModel,
             onSendMessage = viewModel::onSendMessage,
+            onCancelAgent = viewModel::onCancelAgent,
+            onToggleAutoCommit = viewModel::onToggleAutoCommit,
         )
     }
 
@@ -105,6 +108,9 @@ fun ChatRoute(
         drawerActions = drawerActions,
         inputActions = inputActions,
         statusLineActions = statusLineActions,
+        onApprove = viewModel::onApproveAgent,
+        onToggleDiff = viewModel::onToggleDiffExpanded,
+        onReject = viewModel::onCancelAgent,
     )
 }
 
@@ -124,6 +130,9 @@ fun ChatScreen(
     drawerActions: DrawerActions,
     inputActions: InputActions,
     statusLineActions: StatusLineActions,
+    onApprove: () -> Unit,
+    onToggleDiff: () -> Unit,
+    onReject: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by remember { mutableStateOf(true) }
@@ -169,6 +178,14 @@ fun ChatScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             MessageScreenAnimatedVisibility(state)
+                            AnimatedVisibility(visible = state.message.status == AgentStatus.AWAITING_APPROVAL) {
+                                ApprovalCard(
+                                    state = state.message,
+                                    onApprove = onApprove,
+                                    onToggleDiff = onToggleDiff,
+                                    onReject = onReject,
+                                )
+                            }
                             Column(modifier = Modifier.border()) {
                                 AnimatedVisibility(visible = state.message.status.isActive) {
                                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -183,6 +200,7 @@ fun ChatScreen(
                                     selectedProvider = state.drawer.selectedProvider.displayName,
                                     providers = state.drawer.selectableProviderNames,
                                     isChatStarted = state.isChatStarted,
+                                    isChatRunning = state.message.status.isActive,
                                     isLoading = state.message.isLoading ||
                                         state.message.status.isActive ||
                                         state.input.isPending ||
@@ -224,6 +242,95 @@ fun ChatScreen(
                         state = state.drawer,
                         actions = drawerActions,
                         isCustomizeSelected = state.mainPane == MainPane.Customize,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApprovalCard(
+    state: MessageState,
+    onApprove: () -> Unit,
+    onToggleDiff: () -> Unit,
+    onReject: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .border(
+                shape = MaterialTheme.shapes.medium,
+                backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+            )
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Changes ready for review (Auto-PR is off)",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onToggleDiff,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(if (state.isDiffExpanded) "Hide Diff" else "Review Diff")
+                }
+                OutlinedButton(
+                    onClick = onReject,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text("Reject")
+                }
+                Button(
+                    onClick = onApprove,
+                    enabled = !state.isApproving,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    if (state.isApproving) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Approve & PR")
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(visible = state.isDiffExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    .padding(8.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (state.isDiffLoading) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
+                } else {
+                    Text(
+                        text = state.diff?.ifBlank { "No changes detected." } ?: "No changes detected.",
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }

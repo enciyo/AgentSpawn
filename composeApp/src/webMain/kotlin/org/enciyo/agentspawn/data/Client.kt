@@ -19,10 +19,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.enciyo.agentspawn.api.AgentContentDto
+import org.enciyo.agentspawn.api.AgentDiffDto
+import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.api.AgentDto
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.AgentStreamEvent
+import org.enciyo.agentspawn.api.ApproveAgentRequest
 import org.enciyo.agentspawn.api.CreateAgentRequest
 import org.enciyo.agentspawn.api.GithubBranchRequest
 import org.enciyo.agentspawn.api.GithubLogin
@@ -60,8 +63,32 @@ class Client(private val httpClient: HttpClient) {
         }
     }
 
+    fun streamLifecycleEvents(): Flow<AgentLifecycleEvent> = channelFlow {
+        httpClient.sse("agents/events") {
+            incoming.collect { event ->
+                val data = event.data ?: return@collect
+                send(streamJson.decodeFromString(AgentLifecycleEvent.serializer(), data))
+            }
+        }
+    }
+
     suspend fun resumeAgent(request: ResumeAgentRequest) = fetch<AgentDto> {
         httpClient.post("agents/resume") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun cancelAgent(id: String) = fetch<Unit> {
+        httpClient.post("agents/$id/cancel")
+    }
+
+    suspend fun getAgentDiff(id: String) = fetch<AgentDiffDto> {
+        httpClient.get("agents/$id/diff")
+    }
+
+    suspend fun approveAgent(id: String, request: ApproveAgentRequest = ApproveAgentRequest()) = fetch<AgentDto> {
+        httpClient.post("agents/$id/approve") {
             contentType(ContentType.Application.Json)
             setBody(request)
         }

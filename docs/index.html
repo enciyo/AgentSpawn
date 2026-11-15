@@ -197,6 +197,10 @@
   <ul>
   <li><a href="#agentsClearGet"><code><span class="http-method">get</span> /agents/clear</code></a></li>
   <li><a href="#agentsCreatePost"><code><span class="http-method">post</span> /agents/create</code></a></li>
+  <li><a href="#agentsEventsGet"><code><span class="http-method">get</span> /agents/events</code></a></li>
+  <li><a href="#agentsIdApprovePost"><code><span class="http-method">post</span> /agents/{id}/approve</code></a></li>
+  <li><a href="#agentsIdCancelPost"><code><span class="http-method">post</span> /agents/{id}/cancel</code></a></li>
+  <li><a href="#agentsIdDiffGet"><code><span class="http-method">get</span> /agents/{id}/diff</code></a></li>
   <li><a href="#agentsIdGet"><code><span class="http-method">get</span> /agents/{id}</code></a></li>
   <li><a href="#agentsIdStreamGet"><code><span class="http-method">get</span> /agents/{id}/stream</code></a></li>
   <li><a href="#agentsListGet"><code><span class="http-method">get</span> /agents/list</code></a></li>
@@ -318,6 +322,156 @@
     <h4 class="field-label">202</h4>
     
         <a href="#AgentDto">AgentDto</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsEventsGet"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /agents/events</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsEventsGet</span>)</div>
+    <div class="method-notes"></div>
+
+
+
+
+
+
+
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+
+
+    <h3 class="field-label">Responses</h3>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsIdApprovePost"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /agents/{id}/approve</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsIdApprovePost</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+      
+            <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  </div>    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#AgentDto">AgentDto</a>
+      
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/json</div>
+    <pre class="example"><code>{
+  "ref" : "",
+  "lastModel" : "",
+  "provider" : "",
+  "branchName" : "",
+  "id" : "",
+  "sessionId" : "",
+  "title" : "",
+  "repository" : "",
+  "status" : ""
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">202</h4>
+    
+        <a href="#AgentDto">AgentDto</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsIdCancelPost"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /agents/{id}/cancel</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsIdCancelPost</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+      
+            <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  </div>    </div>  <!-- field-items -->
+
+
+
+
+
+
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">200</h4>
+    
+        <a href="#"></a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsIdDiffGet"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /agents/{id}/diff</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsIdDiffGet</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+      
+            <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  </div>    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#AgentDiffDto">AgentDiffDto</a>
+      
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/json</div>
+    <pre class="example"><code>{
+  "hasChanges" : "",
+  "diff" : "",
+  "id" : ""
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">200</h4>
+    
+        <a href="#AgentDiffDto">AgentDiffDto</a>
   </div> <!-- method -->
   <hr/>
   <div class="method"><a name="agentsIdGet"></a>
@@ -1291,6 +1445,7 @@
   <h3>Table of Contents</h3>
   <ol>
     <li><a href="#AgentContentDto"><code>AgentContentDto</code> - org.enciyo.agentspawn.api.AgentContentDto</a></li>
+    <li><a href="#AgentDiffDto"><code>AgentDiffDto</code> - org.enciyo.agentspawn.api.AgentDiffDto</a></li>
     <li><a href="#AgentDto"><code>AgentDto</code> - org.enciyo.agentspawn.api.AgentDto</a></li>
     <li><a href="#CreateAgentRequest"><code>CreateAgentRequest</code> - org.enciyo.agentspawn.api.CreateAgentRequest</a></li>
     <li><a href="#GithubBranchRequest"><code>GithubBranchRequest</code> - org.enciyo.agentspawn.api.GithubBranchRequest</a></li>
@@ -1312,6 +1467,15 @@
 <div class="param">status </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">repository </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">branch </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="AgentDiffDto"><code>AgentDiffDto</code> - org.enciyo.agentspawn.api.AgentDiffDto</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">id </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">diff </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">hasChanges </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -1339,6 +1503,7 @@
 <div class="param">branchName </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">provider </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">model </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">autoCommit (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -1380,6 +1545,7 @@
       <div class="param">prompt </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">model </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">id </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">autoCommit (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">

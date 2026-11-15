@@ -9,5 +9,6 @@ data class CreateAgentRequest(
     val ref: String,
     val branchName: String,
     val provider: String,
-    val model: String
+    val model: String,
+    val autoCommit: Boolean = true,
 )
