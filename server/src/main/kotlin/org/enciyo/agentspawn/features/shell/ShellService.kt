@@ -17,6 +17,7 @@ class ShellService(private val launcher: ProcessLauncher) : ShellRunner {
         workingDir: String,
         interruptible: Boolean,
         env: Map<String, String>,
+        stdin: String?,
     ): Either<AppError, ShellResult> {
         val command = args.joinToString(" ") { it.str }
         return command.exec(
@@ -26,6 +27,7 @@ class ShellService(private val launcher: ProcessLauncher) : ShellRunner {
             workingDir = workingDir.orDefaultDir(),
             interruptible = interruptible,
             env = env,
+            stdin = stdin,
         ).toEither()
     }
 

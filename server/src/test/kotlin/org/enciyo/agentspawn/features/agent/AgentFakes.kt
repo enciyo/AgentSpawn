@@ -13,7 +13,7 @@ import org.enciyo.agentspawn.features.auth.currentUserOrNull
 
 /** Records who ran each command; [output] decides what the command printed. Nothing is executed. */
 internal class RecordingShell : ShellRunner {
-    class Call(val userId: Int?, val command: String)
+    class Call(val userId: Int?, val command: String, val stdin: String? = null)
 
     val calls = mutableListOf<Call>()
     var output: suspend () -> String = { "" }
@@ -29,12 +29,13 @@ internal class RecordingShell : ShellRunner {
         workingDir: String,
         interruptible: Boolean,
         env: Map<String, String>,
-    ) = record(args.joinToString(" ") { it.str })
+        stdin: String?,
+    ) = record(args.joinToString(" ") { it.str }, stdin)
 
     override suspend fun runSyncCommand(command: String, timeoutSeconds: Long, workingDir: String) = record(command)
 
-    private suspend fun record(command: String): Either<AppError, ShellResult> {
-        calls += Call(currentUserOrNull()?.userId, command)
+    private suspend fun record(command: String, stdin: String? = null): Either<AppError, ShellResult> {
+        calls += Call(currentUserOrNull()?.userId, command, stdin)
         return Either.Right(ShellResult(output = output(), error = "", exitCode = exitCode(command.trim()), isTimeout = false))
     }
 }

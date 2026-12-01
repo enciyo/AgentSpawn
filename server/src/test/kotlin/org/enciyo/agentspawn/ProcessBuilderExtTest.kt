@@ -7,7 +7,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.features.auth.UserContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PrintStream
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -59,6 +61,37 @@ class ProcessBuilderExtTest {
 
             assertEquals("20000", result.output.lines().last(), "run $run")
         }
+    }
+
+    @Test
+    fun `stdin reaches the command`(): Unit = runBlocking {
+        val file = File(dir, "out")
+
+        "cat > ${file.path}".exec(launcher, user, timeout = 5, stdin = "{\"token\": \"t0k\"}")
+
+        assertEquals("{\"token\": \"t0k\"}", file.readText())
+    }
+
+    @Test
+    fun `mcp config is never logged`(): Unit = runBlocking {
+        // The config holds the tokens of the user's MCP servers; the server log is not the place for them
+        val config = File(dir, ".agentspawn/mcp.json").apply { parentFile.mkdirs(); writeText("{\"TOKEN\": \"t0k\"}") }
+
+        val log = captureStdout { "cat ${config.path}".exec(launcher, user) }
+
+        assertFalse("t0k" in log, log)
+    }
+
+    private suspend fun captureStdout(block: suspend () -> Unit): String {
+        val original = System.out
+        val captured = ByteArrayOutputStream()
+        System.setOut(PrintStream(captured, true))
+        try {
+            block()
+        } finally {
+            System.setOut(original)
+        }
+        return captured.toString()
     }
 
     private suspend fun assertChildExited() {

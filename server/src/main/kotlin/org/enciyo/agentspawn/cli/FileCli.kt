@@ -14,8 +14,8 @@ class FileCli(shellRunner: ShellRunner) : Cli(shellRunner) {
         data class Delete(val path: String) : Command("rm -rf $path")
         data class Read(val path: String) : Command("cat $path")
         data class HasContent(val path: String) : Command("test -s $path")
-        data class Write(val path: String, val content: String) :
-            Command("printf %s ${Command.userInput(content)} > $path")
+        /** The content goes on stdin: argv is readable by every user in /proc/<pid>/cmdline. */
+        data class Write(val path: String) : Command("cat > $path")
     }
 
     suspend fun list(
@@ -43,6 +43,6 @@ class FileCli(shellRunner: ShellRunner) : Cli(shellRunner) {
         run(FileCommand.HasContent(path)).map { it.exitCode != 1 }
 
     suspend fun write(path: String, content: String): Either<AppError, ShellResult> =
-        run(FileCommand.Write(path, content))
+        run(FileCommand.Write(path), stdin = content)
 
 }

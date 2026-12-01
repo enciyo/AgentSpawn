@@ -11,6 +11,7 @@ abstract class Cli(protected val shellRunner: ShellRunner) {
         workingDir: String = ".",
         interruptible: Boolean = false,
         env: Map<String, String> = emptyMap(),
+        stdin: String? = null,
     ) =
         shellRunner.runSync(
             timeoutSeconds = timeout,
@@ -18,6 +19,7 @@ abstract class Cli(protected val shellRunner: ShellRunner) {
             workingDir = workingDir,
             interruptible = interruptible,
             env = env,
+            stdin = stdin,
         )
 
 }

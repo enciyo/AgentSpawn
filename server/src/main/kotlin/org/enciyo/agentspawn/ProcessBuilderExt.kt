@@ -13,8 +13,12 @@ import org.postgresql.core.SqlCommand
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-// Never logged: sqlite output is noise; `gh auth token` prints the GitHub access token itself
-private val ignoreOutputCommandsForPrint = setOf(SqlLiteCli.TAG, "auth token")
+// Never logged: sqlite output is noise; `gh auth token` prints the GitHub access token itself;
+// mcp.json holds the tokens of the user's MCP servers
+private val ignoreOutputCommandsForPrint = setOf(SqlLiteCli.TAG, "auth token", "mcp.json")
+
+/** Feeds stdin without holding up the caller; it ends once the process has read it or has died. */
+private val stdinWriters = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
 suspend fun String.exec(
     launcher: ProcessLauncher,
@@ -23,8 +27,10 @@ suspend fun String.exec(
     interruptible: Boolean = true,
     workingDir: String = ".",
     env: Map<String, String> = emptyMap(),
+    stdin: String? = null,
 ) = runCatching {
     val process = launcher.start(user, trim(), workingDir, env)
+    if (stdin != null) stdinWriters.launch { process.writeStdin(stdin) }
     try {
         withContext(Dispatchers.IO) {
             collectProcessOutput(process, timeout, interruptible)
@@ -110,6 +116,11 @@ private fun scheduleBackgroundCleanup(
         closeStreamsAndJoin(process, outJob, errJob)
         readerScope.cancel()
     }
+}
+
+/** Writes [input] and closes stdin, so the command sees end of input; a process that exits unread drops it. */
+private fun Process.writeStdin(input: String) {
+    runCatching { outputStream.use { it.write(input.toByteArray()) } }
 }
 
 /**
