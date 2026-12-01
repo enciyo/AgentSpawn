@@ -1,4 +1,4 @@
-package org.enciyo.agentspawn.ui.features.splash
+package org.enciyo.agentspawn.ui.features.accounts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,7 +12,7 @@ import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.data.Client
 import kotlin.time.Duration.Companion.milliseconds
 
-data class SplashUiState(
+data class AccountsUiState(
     val providerStates: Map<AgentProvider, ProviderState> = AgentProvider.entries.associateWith { ProviderState() },
     val errorMessage: String? = null,
     val githubState: GithubState = GithubState(),
@@ -39,20 +39,20 @@ data class GithubState(
     val connected: Boolean = false,
 )
 
-sealed interface SplashEvent {
-    data class OpenLoginUrl(val url: String) : SplashEvent
-    data object NavigateToChat : SplashEvent
+sealed interface AccountsEvent {
+    data class OpenLoginUrl(val url: String) : AccountsEvent
+    data object NavigateToChat : AccountsEvent
 }
 
-class SplashViewModel(
+class AccountsViewModel(
     private val client: Client,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SplashUiState())
-    val state: StateFlow<SplashUiState> = _state.asStateFlow()
+    private val _state = MutableStateFlow(AccountsUiState())
+    val state: StateFlow<AccountsUiState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<SplashEvent>()
-    val events: SharedFlow<SplashEvent> = _events.asSharedFlow()
+    private val _events = MutableSharedFlow<AccountsEvent>()
+    val events: SharedFlow<AccountsEvent> = _events.asSharedFlow()
 
     private var githubPollJob: Job? = null
     private val agentPollJobs = mutableMapOf<AgentProvider, Job>()
@@ -67,7 +67,7 @@ class SplashViewModel(
     }
 
     fun onNavigateToChatClick() {
-        viewModelScope.launch { _events.emit(SplashEvent.NavigateToChat) }
+        viewModelScope.launch { _events.emit(AccountsEvent.NavigateToChat) }
     }
 
     private fun fetchStatus(provider: AgentProvider) {
@@ -127,7 +127,7 @@ class SplashViewModel(
     fun onOpenGithubLoginPage(isOpen: Boolean) {
         val redirect = state.value.githubState.redirect
         if (isOpen) {
-            viewModelScope.launch { _events.emit(SplashEvent.OpenLoginUrl(redirect)) }
+            viewModelScope.launch { _events.emit(AccountsEvent.OpenLoginUrl(redirect)) }
         }
     }
 

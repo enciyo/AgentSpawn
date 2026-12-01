@@ -48,18 +48,18 @@ import org.enciyo.agentspawn.ui.features.components.ProviderAvailability
 import org.enciyo.agentspawn.ui.features.components.ProviderList
 import org.enciyo.agentspawn.ui.features.components.ProviderListItem
 import org.enciyo.agentspawn.ui.features.components.ToastType
-import org.enciyo.agentspawn.ui.features.splash.SplashEvent
+import org.enciyo.agentspawn.ui.features.accounts.AccountsEvent
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.ui.features.chat.ProviderCatalog
-import org.enciyo.agentspawn.ui.features.splash.SplashUiState
-import org.enciyo.agentspawn.ui.features.splash.SplashViewModel
+import org.enciyo.agentspawn.ui.features.accounts.AccountsUiState
+import org.enciyo.agentspawn.ui.features.accounts.AccountsViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun OnboardingRoute(
     onNavigateChat: () -> Unit,
-    viewModel: SplashViewModel = koinViewModel(),
+    viewModel: AccountsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val uriHandler = LocalUriHandler.current
@@ -77,8 +77,8 @@ fun OnboardingRoute(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is SplashEvent.OpenLoginUrl -> uriHandler.openUri(event.url)
-                is SplashEvent.NavigateToChat -> onNavigateChat()
+                is AccountsEvent.OpenLoginUrl -> uriHandler.openUri(event.url)
+                is AccountsEvent.NavigateToChat -> onNavigateChat()
             }
         }
     }
@@ -237,7 +237,7 @@ fun OnboardingRoute(
 
 @Composable
 private fun ProvidersOnboardingScreen(
-    state: SplashUiState,
+    state: AccountsUiState,
     onConnect: (AgentProvider) -> Unit,
     onContinue: () -> Unit,
 ) {

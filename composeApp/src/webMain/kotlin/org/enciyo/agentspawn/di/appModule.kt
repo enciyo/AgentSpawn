@@ -11,7 +11,7 @@ import org.enciyo.agentspawn.API_BASE_URL
 import org.enciyo.agentspawn.data.Client
 import org.enciyo.agentspawn.ui.features.chat.ChatViewModel
 import org.enciyo.agentspawn.ui.features.customize.CustomizeViewModel
-import org.enciyo.agentspawn.ui.features.splash.SplashViewModel
+import org.enciyo.agentspawn.ui.features.accounts.AccountsViewModel
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -19,7 +19,7 @@ import org.koin.dsl.module
 val appModule = module {
     single { provideHttpClient() }
     singleOf(::Client)
-    viewModelOf(::SplashViewModel)
+    viewModelOf(::AccountsViewModel)
     viewModelOf(::ChatViewModel)
     viewModelOf(::CustomizeViewModel)
 }
