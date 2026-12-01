@@ -6,9 +6,19 @@ object Folders {
     const val MCP_CONFIG = "$AGENTSPAWN_ROOT/mcp.json"
     const val CURSOR_MCP_CONFIG = "~/.cursor/mcp.json"
 
+    /** One shared clone per repository; chat workspaces are git worktrees of it. */
+    const val ROOT_REPOS = "$AGENTSPAWN_ROOT/repos"
+
     val HOME: String = System.getProperty("user.home")
 
+    private val UNSAFE_PATH_CHARS = Regex("[^A-Za-z0-9._-]")
+
     fun getProjectFolder(chatId: String) = "$ROOT_PROJECTS/$chatId"
+
+    /** "owner/name" → "~/.agentspawn/repos/owner_name"; the name is also used unquoted in shell commands. */
+    fun getRepoFolder(repository: String) = "$ROOT_REPOS/${repository.replace(UNSAFE_PATH_CHARS, "_")}"
+
+    fun getRepoDir(repository: String) = getRepoFolder(repository).replaceFirst("~", HOME)
 
     /** Absolute projects path; non-shell uses such as ACP `cwd` don't expand `~`. */
     fun getProjectDir(chatId: String) = getProjectFolder(chatId).replaceFirst("~", HOME)
@@ -16,6 +26,15 @@ object Folders {
 
 
 object Prompt {
+
+    /** One request for commit message, PR title and PR body; saves two agent round trips per PR. */
+    val generateChangeTextsPrompt = """
+        You are a senior software engineer. Analyze the uncommitted code changes in this repository (run git diff / git status if needed).
+        Return ONLY a single JSON object, no markdown fences and no other text, with exactly these string fields:
+        "commitMessage": a short Conventional Commits message, <type>(<scope>): <description>, in English.
+        "prTitle": a single punchy English sentence describing the technical change.
+        "prBody": raw Markdown in English with the headings ## Summary, ## Changes (bullet points), ## Impact and optionally ## Testing.
+    """.trimIndent()
 
     val generateCommitMessagePrompt = """
         You are a senior software engineer. Your task is to analyze the code changes you are given (changelist/diff) and write a short, concise commit message that follows the Conventional Commits standard.

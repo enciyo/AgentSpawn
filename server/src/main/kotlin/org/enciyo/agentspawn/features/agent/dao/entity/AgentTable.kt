@@ -17,4 +17,7 @@ object AgentTable : IntIdTable("agent") {
 
     /** The agent's ACP session id; assigned via session/new on the first run. */
     val sessionId = varchar("sessionId", 255).nullable()
+
+    /** Epoch millis when the PR was last opened or updated; the worktree is removed 7 days later. */
+    val prOpenedAt = long("prOpenedAt").nullable()
 }

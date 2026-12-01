@@ -1,5 +1,8 @@
 package org.enciyo.agentspawn.features.agent
 
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlin.time.TimeMark
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.raise.either
@@ -32,6 +35,7 @@ import org.enciyo.agentspawn.cli.agent.AgentProviderFactory
 import org.enciyo.agentspawn.cli.agent.provide
 import org.enciyo.agentspawn.features.agent.model.Agent
 import org.enciyo.agentspawn.features.github.GithubService
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.hours
@@ -49,6 +53,12 @@ class AgentService(
 
     // Each one starts a CLI/ACP process; cached for a while since the frontend asks often
     private val statusCache = TtlCache<String, ShellResult>(1.minutes)
+
+    // "Not logged in" is cached separately and shorter: each status check starts a CLI process
+    private val notLoggedInUntil = ConcurrentHashMap<String, TimeMark>()
+
+    // After a login starts, the UI polls status every 2 s; those polls must reach the CLI
+    private val loginPollingUntil = ConcurrentHashMap<String, TimeMark>()
     private val modelsCache = TtlCache<String, List<String>>(30.minutes)
     private val historyCache = TtlCache<String, List<SessionUpdate>>(1.hours)
     private val activeJobs = ConcurrentHashMap<String, Job>()
@@ -117,7 +127,7 @@ class AgentService(
     private suspend fun provision(chatId: String, request: CreateAgentRequest) = either {
         val isScratch = request.repository.isBlank()
         if (isScratch) githubService.initScratch(id = chatId).bind()
-        else githubService.clone(id = chatId, repoUrl = request.repository).bind()
+        else githubService.createWorktree(id = chatId, repoUrl = request.repository).bind()
         val provider = request.provider.provide()
         val hasChanges = executeAgentCoding(
             provider = provider,
@@ -169,20 +179,42 @@ class AgentService(
         customPrTitle: String? = null,
         customPrBody: String? = null,
     ) = either {
-        val commitMessage = customCommitMessage?.ifBlank { null }
-            ?: acp { provider.acp.ask(projectDir(chatId), Prompt.generateCommitMessagePrompt, ONE_OFF_MODEL) }.bind()
+        val custom = ChangeTexts(
+            commitMessage = customCommitMessage.orEmpty(),
+            prTitle = customPrTitle.orEmpty(),
+            prBody = customPrBody.orEmpty(),
+        )
+        // Generated before the push, while the changes are still uncommitted and visible to the agent
+        val generated = if (custom.isComplete) custom else generateChangeTexts(provider, chatId).bind()
+        val commitMessage = custom.commitMessage.ifBlank { generated.commitMessage }
+        val prTitle = custom.prTitle.ifBlank { generated.prTitle }
+        val prBody = custom.prBody.ifBlank { generated.prBody }
         githubService.push(id = chatId, message = commitMessage, branch = branchName).bind()
-        val prBody = customPrBody?.ifBlank { null }
-            ?: acp { provider.acp.ask(projectDir(chatId), Prompt.generatePullRequestBodyPrompt, ONE_OFF_MODEL) }.bind()
-        val prTitle = customPrTitle?.ifBlank { null }
-            ?: acp { provider.acp.ask(projectDir(chatId), Prompt.generatePullRequestTitlePrompt, ONE_OFF_MODEL) }.bind()
-        githubService.createPullRequest(
+        val pr = githubService.createPullRequest(
             repoUrl = repository,
             title = prTitle,
             body = prBody,
             head = branchName,
             base = ref,
         ).bind()
+        // A follow-up push updates the open PR; gh then reports it already exists, which still counts
+        if (pr.exitCode == 0 || pr.error.contains("already exists")) {
+            agentRepository.updatePrOpenedAt(chatId, System.currentTimeMillis())
+        }
+        pr
+    }
+
+    /** One agent call for all three texts; falls back to one call per text when the answer isn't valid JSON. */
+    private suspend fun generateChangeTexts(provider: AgentCli, chatId: String) = either {
+        val answer = acp { provider.acp.ask(projectDir(chatId), Prompt.generateChangeTextsPrompt, ONE_OFF_MODEL) }.bind()
+        ChangeTexts.parse(answer)?.takeIf { it.isComplete }?.let { return@either it }
+        println("[Agent] change texts were not valid JSON for $chatId, asking one by one")
+        suspend fun ask(prompt: String) = acp { provider.acp.ask(projectDir(chatId), prompt, ONE_OFF_MODEL) }.bind()
+        ChangeTexts(
+            commitMessage = ask(Prompt.generateCommitMessagePrompt),
+            prTitle = ask(Prompt.generatePullRequestTitlePrompt),
+            prBody = ask(Prompt.generatePullRequestBodyPrompt),
+        )
     }
 
     suspend fun resume(request: ResumeAgentRequest) = either {
@@ -193,6 +225,10 @@ class AgentService(
         // The chat reopens with the model it last ran on
         if (model != agent.lastModel) agentRepository.updateLastModel(agent.id, model)
         launchRun(agent.id) {
+            // WorktreeCleanup removes the worktree 7 days after the PR; reopen it for the follow-up
+            if (!agent.isScratch && !File(projectDir(agent.id)).exists()) {
+                githubService.createWorktree(id = agent.id, repoUrl = agent.repository).bind()
+            }
             val hasChanges = executeAgentCoding(
                 provider = provider,
                 chatId = agent.id,
@@ -221,12 +257,12 @@ class AgentService(
 
     suspend fun diff(chatId: String): Either<AppError, AgentDiffDto> = either {
         agentRepository.agentById(chatId) ?: raise(AppError.NotFound("Agent not found: $chatId"))
-        val hasChanges = githubService.hasChangelist(chatId).bind()
-        val diffOutput = if (hasChanges) githubService.diff(chatId).bind() else ""
+        // An empty diff means no changes; this skips a separate `git status` run
+        val diffOutput = githubService.diff(chatId).bind()
         AgentDiffDto(
             id = chatId,
             diff = diffOutput,
-            hasChanges = hasChanges,
+            hasChanges = diffOutput.isNotBlank(),
         )
     }
 
@@ -270,6 +306,10 @@ class AgentService(
         if (agent.id.matches(CHAT_ID_PATTERN)) {
             fileCli.delete(Folders.getProjectFolder(agent.id))
                 .onLeft { println("[Agent] workspace not removed for ${agent.id}: ${it.message}") }
+        }
+        if (!agent.isScratch) {
+            githubService.pruneWorktrees(agent.repository)
+                .onLeft { println("[Agent] worktree not pruned for ${agent.id}: ${it.message}") }
         }
         streamHub.emitLifecycle(AgentLifecycleEvent.AgentDeleted(agent.id))
     }
@@ -342,28 +382,49 @@ class AgentService(
     }
 
     suspend fun logout(provider: String) = provider.provide().logout()
-        .also { statusCache.invalidate(provider) }
+        .also { invalidateStatus(provider) }
         .onRight { streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, false)) }
 
-    /** Only a logged-in result is cached; while waiting for login, every poll asks the CLI. */
-    suspend fun status(provider: String): Either<AppError, ShellResult> = statusCache.getOrLoad(provider) {
-        either {
-            val status = provider.provide().status().bind()
-            val delimiter = "Logged in as "
-            if (!status.output.contains(delimiter)) raise(AppError.Unauthorized("Not logged in"))
-            status.copy(
-                output = status.output.substringAfter("Logged in as ").substringBefore("\n")
-            )
+    /**
+     * Logged in is cached for a minute, "not logged in" for [NOT_LOGGED_IN_TTL].
+     * While a login is in progress every poll asks the CLI, so the finished login shows up at once.
+     */
+    suspend fun status(provider: String): Either<AppError, ShellResult> {
+        val isLoginPolling = loginPollingUntil[provider]?.hasNotPassedNow() == true
+        if (!isLoginPolling && notLoggedInUntil[provider]?.hasNotPassedNow() == true) {
+            return Either.Left(AppError.Unauthorized("Not logged in"))
         }
+        return statusCache.getOrLoad(provider) {
+            either {
+                val status = provider.provide().status().bind()
+                val delimiter = "Logged in as "
+                if (!status.output.contains(delimiter)) {
+                    if (!isLoginPolling) notLoggedInUntil[provider] = TimeSource.Monotonic.markNow() + NOT_LOGGED_IN_TTL
+                    raise(AppError.Unauthorized("Not logged in"))
+                }
+                loginPollingUntil.remove(provider)
+                status.copy(
+                    output = status.output.substringAfter("Logged in as ").substringBefore("\n")
+                )
+            }
+        }
+    }
+
+    private fun invalidateStatus(provider: String) {
+        statusCache.invalidate(provider)
+        notLoggedInUntil.remove(provider)
     }
 
     // A login can return while it still waits for the browser (exitCode == null); only a finished one changes auth
     suspend fun login(provider: String) = provider.provide().login()
-        .also { statusCache.invalidate(provider) }
+        .also {
+            invalidateStatus(provider)
+            loginPollingUntil[provider] = TimeSource.Monotonic.markNow() + LOGIN_POLLING_WINDOW
+        }
         .onRight { if (it.exitCode == 0) streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
 
     suspend fun submitLoginCode(provider: String, code: String) = provider.provide().submitLoginCode(code)
-        .also { statusCache.invalidate(provider) }
+        .also { invalidateStatus(provider) }
         .onRight { streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
 
     fun lifecycleEvents(): Flow<AgentLifecycleEvent> = streamHub.subscribeLifecycle()
@@ -379,6 +440,9 @@ class AgentService(
     private companion object {
         // One-off questions such as commit messages / PR text; if the agent can't match the model it uses its own default
         const val ONE_OFF_MODEL = "auto"
+        val NOT_LOGGED_IN_TTL = 30.seconds
+        // Longer than the UI's login poll (2 s × 45 = 90 s)
+        val LOGIN_POLLING_WINDOW = 2.minutes
         val CHAT_ID_PATTERN = Regex("[A-Za-z0-9-]+")
     }
 }

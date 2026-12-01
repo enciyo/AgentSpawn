@@ -15,7 +15,9 @@ class GitHubCli(
             val url: String,
             val name: String,
         ) :
-            Command("repo clone $url $name")
+            // Shared clone only feeds worktrees, so its own working tree is skipped.
+            // blob:none downloads file contents lazily, only for commits a worktree actually checks out.
+            Command("repo clone $url $name -- --no-checkout --filter=blob:none")
 
         data object Status :
             Command("auth status")
@@ -40,9 +42,13 @@ class GitHubCli(
 
         data class SearchRepository(
             val search: String,
-            val limit: Int
+            val limit: Int,
+            val owners: String,
         ) :
-            Command("search repos \"$search\" user:$(gh api user --template '{{.login}}') $(gh api user/orgs --template '{{range .}}org:{{.login}} {{end}}') --json ${Json.FULL_NAME} --limit $limit")
+            Command("search repos \"$search\" $owners --json ${Json.FULL_NAME} --limit $limit")
+
+        data object UserLogin : Command("api user --template '{{.login}}'")
+        data object OrgQualifiers : Command("api user/orgs --template '{{range .}}org:{{.login}} {{end}}'")
 
         //Branches
         data class SearchBranch(val search: String, val repository: String) :
@@ -83,8 +89,13 @@ class GitHubCli(
     suspend fun repositories() =
         run(GHCommand.Repositories)
 
-    suspend fun searchRepos(search: String, limit: Int) =
-        run(GHCommand.SearchRepository(search, limit))
+    /** [owners] is a qualifier such as "user:me org:acme" that limits the search to the account's repos. */
+    suspend fun searchRepos(search: String, limit: Int, owners: String) =
+        run(GHCommand.SearchRepository(search, limit, owners))
+
+    suspend fun userLogin() = run(GHCommand.UserLogin)
+
+    suspend fun orgQualifiers() = run(GHCommand.OrgQualifiers)
 
 
     suspend fun searchBranch(

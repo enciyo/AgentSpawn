@@ -5,6 +5,7 @@
 
 package org.enciyo.agentspawn
 
+import org.enciyo.agentspawn.features.agent.WorktreeCleanup
 import io.github.smiley4.ktorredoc.redoc
 import io.ktor.server.sse.SSE
 import io.ktor.http.*
@@ -47,6 +48,8 @@ suspend fun Application.module() {
     configurePlugins(appConfig)
     configureDatabases(appConfig)
     configureRouting(appConfig)
+    // Needs the database, so it starts after migrations
+    inject<WorktreeCleanup>().value.start()
 }
 
 private fun Application.configurePlugins(appConfig: AppConfig) {

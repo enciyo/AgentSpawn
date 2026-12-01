@@ -18,5 +18,6 @@ class AgentDao(id: EntityID<Int>) : IntEntity(id) {
     var status by AgentTable.status
     var lastModel by AgentTable.lastModel
     var sessionId by AgentTable.sessionId
+    var prOpenedAt by AgentTable.prOpenedAt
 
 }

@@ -18,6 +18,7 @@ import org.enciyo.agentspawn.configs.AppConfig
 import org.enciyo.agentspawn.features.agent.AgentRepository
 import org.enciyo.agentspawn.features.agent.AgentRepositoryImpl
 import org.enciyo.agentspawn.features.agent.AgentService
+import org.enciyo.agentspawn.features.agent.WorktreeCleanup
 import org.enciyo.agentspawn.features.agent.AgentStreamHub
 import org.enciyo.agentspawn.features.github.GithubService
 import org.enciyo.agentspawn.features.mcp.McpService
@@ -45,6 +46,8 @@ val Application.appModule
             //Services
             singleOf(::ShellService) bind ShellRunner::class
             singleOf(::AgentService)
+            // Retention/interval keep their defaults, so Koin must not try to inject them
+            single { WorktreeCleanup(get(), get(), get(), get()) }
             singleOf(::AgentStreamHub)
             singleOf(::GithubService)
             singleOf(::McpService)

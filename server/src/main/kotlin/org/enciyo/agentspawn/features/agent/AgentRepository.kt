@@ -11,6 +11,7 @@ import org.enciyo.agentspawn.features.agent.model.Agent
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 
 
@@ -23,6 +24,10 @@ interface AgentRepository {
     suspend fun updateStatus(chatId: String, status: AgentStatus): AgentDto
     suspend fun updateSessionId(chatId: String, sessionId: String)
     suspend fun updateLastModel(chatId: String, model: String)
+    suspend fun updatePrOpenedAt(chatId: String, epochMillis: Long)
+
+    /** Chats whose PR was last opened or updated before [epochMillis]. */
+    suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto>
 }
 
 class AgentRepositoryImpl : AgentRepository {
@@ -85,6 +90,19 @@ class AgentRepositoryImpl : AgentRepository {
                 it.sessionId = sessionId
             }
         }
+    }
+
+    override suspend fun updatePrOpenedAt(chatId: String, epochMillis: Long) {
+        suspendTransaction {
+            AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
+                it.prOpenedAt = epochMillis
+            }
+        }
+    }
+
+    override suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto> = suspendTransaction {
+        AgentDao.find { AgentTable.prOpenedAt less epochMillis }
+            .map(AgentDao::toAgentDto)
     }
 
     override suspend fun updateLastModel(chatId: String, model: String) {
