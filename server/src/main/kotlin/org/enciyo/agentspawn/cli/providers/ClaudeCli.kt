@@ -24,6 +24,7 @@ import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.acp.AcpAgent
 import org.enciyo.agentspawn.cli.agent.AgentCli
+import org.enciyo.agentspawn.features.auth.PendingLogins
 import org.enciyo.agentspawn.features.auth.currentUser
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -36,7 +37,7 @@ class ClaudeCli(
     shellRunner: ShellRunner,
     val fileCli: FileCli,
     private val launcher: ProcessLauncher,
-) : Cli(shellRunner), AgentCli {
+) : Cli(shellRunner), AgentCli, PendingLogins {
 
     override val program = Command.default("claude")
 
@@ -72,6 +73,10 @@ class ClaudeCli(
 
     private suspend fun interactiveLogin(): InteractiveLogin =
         interactiveLogins.computeIfAbsent(currentUser().userId) { InteractiveLogin(LOGIN_COMMAND, launcher) }
+
+    override fun forget(userId: Int) {
+        interactiveLogins.remove(userId)?.cancel()
+    }
 
     override suspend fun login(): Either<AppError, ShellResult> =
         interactiveLogin().start(currentUser(), waitSeconds = LOGIN_URL_WAIT_SECONDS)

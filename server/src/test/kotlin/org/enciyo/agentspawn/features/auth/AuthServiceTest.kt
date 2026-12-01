@@ -97,6 +97,18 @@ class AuthServiceTest {
     }
 
     @Test
+    fun `createUser removes the user again when provisioning fails`() = runBlocking {
+        val failure = AppError.Internal("Could not set up the Linux account of ayse")
+        provisioner.ensureResult = Either.Left(failure)
+
+        val result = service.createUser(CreateUserRequest("ayse", "pw"))
+
+        // No user row without a Linux account behind it
+        assertEquals(failure, result.leftOrNull())
+        assertTrue(service.listUsers().isEmpty())
+    }
+
+    @Test
     fun `createUser hides database errors`() = runBlocking {
         users.createError = SQLException("insert into users failed: connection reset", "08006")
 
@@ -106,16 +118,29 @@ class AuthServiceTest {
     }
 
     @Test
-    fun `deleteUser removes the account then the user`() = runBlocking {
+    fun `deleteUser forgets the login and removes the account then the user`() = runBlocking {
         service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
         service.createUser(CreateUserRequest("ayse", "pw"))
         val token = service.login(LoginRequest("ayse", "pw")).getOrNull()!!.token
 
         assertEquals(Either.Right(Unit), actingAs(1) { service.deleteUser(2) })
 
-        assertEquals(listOf("ensure as_u1", "ensure as_u2", "remove as_u2"), provisioner.calls)
+        assertEquals(listOf("ensure as_u1", "ensure as_u2", "forget login 2", "remove as_u2"), fixture.calls)
         assertEquals(listOf("admin"), service.listUsers().map { it.username })
         assertNull(service.authenticate(token))
+    }
+
+    @Test
+    fun `deleteUser keeps the user when the account cannot be removed`() = runBlocking {
+        service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
+        service.createUser(CreateUserRequest("ayse", "pw"))
+        val failure = AppError.Internal("Could not remove the Linux account of ayse")
+        provisioner.removeResult = Either.Left(failure)
+
+        assertEquals(failure, actingAs(1) { service.deleteUser(2) }.leftOrNull())
+
+        // The row (and the agents it cascades to) stays, so the delete can be retried
+        assertEquals(listOf("admin", "ayse"), service.listUsers().map { it.username })
     }
 
     @Test

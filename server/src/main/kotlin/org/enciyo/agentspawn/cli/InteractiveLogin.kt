@@ -66,7 +66,8 @@ class InteractiveLogin(
         }.mapLeft { AppError.Internal(it.message ?: "Login failed") }
     }
 
-    private fun cancel() {
+    /** Kills the pending login, if any. */
+    fun cancel() {
         // The CLI may start helpers of its own; don't leave them behind
         process?.takeIf { it.isAlive }?.destroyTree()
         process = null

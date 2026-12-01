@@ -10,8 +10,15 @@ class ProcessLauncherTest {
     @Test
     fun `isolated command drops privileges and clears env`() {
         val argv = ProcessLauncher(true).command(user(id = 3, home = "/data/users/3"), "gh auth status")
-        assertEquals(listOf("setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--", "env", "-i"), argv.take(7))
+        assertEquals(
+            listOf(
+                "setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--",
+                "env", "-i",
+            ),
+            argv.take(9),
+        )
         assertTrue("HOME=/data/users/3" in argv)
+        assertTrue("TMPDIR=/data/users/3/tmp" in argv)
         assertEquals("umask 077; gh auth status", argv.last())
         assertTrue(argv.none { it.startsWith("POSTGRES_") })
     }
@@ -21,9 +28,10 @@ class ProcessLauncherTest {
         val argv = ProcessLauncher(true).command(user(id = 3, home = "/data/users/3"), "gh auth login", mapOf("BROWSER" to "true"))
         assertEquals(
             listOf(
-                "setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--",
+                "setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--",
                 "env", "-i", "HOME=/data/users/3", "USER=as_u3",
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8",
+                "TMPDIR=/data/users/3/tmp",
                 "BROWSER=true",
                 "sh", "-c", "umask 077; gh auth login",
             ),
@@ -37,14 +45,14 @@ class ProcessLauncherTest {
     }
 
     @Test
-    fun `non isolated sets HOME only`() {
+    fun `non isolated sets HOME and TMPDIR only`() {
         val process = ProcessLauncher(false).start(
             user = user(id = 3, home = "/data/users/3"),
-            command = "echo \"\$HOME\"; umask; echo \"\${PATH:+inherited}\"",
+            command = "echo \"\$HOME\"; echo \"\$TMPDIR\"; umask; echo \"\${PATH:+inherited}\"",
             workingDir = ".",
         )
-        // HOME is the user's, files are private, and the rest of the server environment is kept
-        assertEquals(listOf("/data/users/3", "0077", "inherited"), process.outputLines())
+        // HOME and TMPDIR are the user's, files are private, and the rest of the server environment is kept
+        assertEquals(listOf("/data/users/3", "/data/users/3/tmp", "0077", "inherited"), process.outputLines())
     }
 
     @Test

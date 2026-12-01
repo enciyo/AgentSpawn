@@ -22,7 +22,10 @@ import org.enciyo.agentspawn.features.agent.AgentService
 import org.enciyo.agentspawn.features.agent.WorktreeCleanup
 import org.enciyo.agentspawn.features.agent.AgentStreamHub
 import org.enciyo.agentspawn.features.auth.AuthService
-import org.enciyo.agentspawn.features.auth.NoopUserProvisioner
+import org.enciyo.agentspawn.features.auth.LauncherServerShell
+import org.enciyo.agentspawn.features.auth.LinuxUserProvisioner
+import org.enciyo.agentspawn.features.auth.PendingLogins
+import org.enciyo.agentspawn.features.auth.ServerShell
 import org.enciyo.agentspawn.features.auth.SessionRepository
 import org.enciyo.agentspawn.features.auth.SessionRepositoryImpl
 import org.enciyo.agentspawn.features.auth.UserContextFactory
@@ -51,7 +54,7 @@ val Application.appModule
             singleOf(::FileCli)
             singleOf(::GitHubCli)
             singleOf(::CursorCli)
-            singleOf(::ClaudeCli)
+            singleOf(::ClaudeCli) bind PendingLogins::class
 
             //Services
             singleOf(::ShellService) bind ShellRunner::class
@@ -64,9 +67,13 @@ val Application.appModule
             single { ProcessService(get<AppConfig>().isolationEnabled) }
             single { SystemStatsService(get<AppConfig>().usersRoot) }
             // The clock keeps its default, so Koin must not try to inject it
-            single { AuthService(get(), get(), get(), get(), get()) }
+            single { AuthService(get(), get(), get(), get(), get(), get()) }
             single { UserContextFactory(get<AppConfig>().usersRoot) }
-            singleOf(::NoopUserProvisioner) bind UserProvisioner::class
+            singleOf(::LauncherServerShell) bind ServerShell::class
+            single {
+                val config = get<AppConfig>()
+                LinuxUserProvisioner(get(), config.isolationEnabled, config.usersRoot)
+            } bind UserProvisioner::class
 
             singleOf(::AgentRepositoryImpl) bind AgentRepository::class
             singleOf(::UserRepositoryImpl) bind UserRepository::class

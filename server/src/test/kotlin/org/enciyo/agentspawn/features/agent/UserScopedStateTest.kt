@@ -9,6 +9,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.CreateAgentRequest
 import org.enciyo.agentspawn.cli.FileCli
@@ -34,6 +35,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -170,6 +172,17 @@ class UserScopedStateTest {
         val result = login.start(userA, waitSeconds = 5)
 
         assertEquals(userA.home, result.getOrNull()?.output)
+    }
+
+    @Test
+    fun `cancelled login no longer waits for a code`() = runTest {
+        // Deleting a user cancels their pending login, so its CLI does not outlive the account
+        val login = InteractiveLogin("sleep 30", launcher)
+        login.start(userA, waitSeconds = 0)
+
+        login.cancel()
+
+        assertIs<AppError.Internal>(login.submitCode("code", waitSeconds = 1).leftOrNull())
     }
 
     private suspend fun awaitRuns() = scope.coroutineContext.job.children.toList().joinAll()

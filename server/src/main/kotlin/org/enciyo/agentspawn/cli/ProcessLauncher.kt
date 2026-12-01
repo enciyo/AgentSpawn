@@ -9,6 +9,8 @@ import java.io.File
  * Example: with isolation on, `gh auth status` for user 3 runs as
  * `setpriv --reuid=10003 ... env -i HOME=/data/users/3 ... sh -c "umask 077; gh auth status"`,
  * so it can't read other users' files or the server's secrets (`POSTGRES_PASSWORD`).
+ * `--no-new-privs` and `--inh-caps=-all` stop it from regaining root through a setuid binary or
+ * inherited capabilities, and `TMPDIR` points at the user's own `~/tmp` instead of the shared `/tmp`.
  */
 class ProcessLauncher(private val isolationEnabled: Boolean) {
 
@@ -20,8 +22,10 @@ class ProcessLauncher(private val isolationEnabled: Boolean) {
         user == null -> listOf("sh", "-c", command)
         !isolationEnabled -> listOf("sh", "-c", "umask 077; $command")
         else -> listOf(
-            "setpriv", "--reuid=${user.uid}", "--regid=${user.uid}", "--clear-groups", "--",
+            "setpriv", "--reuid=${user.uid}", "--regid=${user.uid}", "--clear-groups",
+            "--no-new-privs", "--inh-caps=-all", "--",
             "env", "-i", "HOME=${user.home}", "USER=${user.linuxUser}", "PATH=$AGENT_PATH", "LANG=C.UTF-8",
+            "TMPDIR=${user.tmpDir}",
         ) + env.map { (key, value) -> "$key=$value" } + listOf("sh", "-c", "umask 077; $command")
     }
 
@@ -41,12 +45,16 @@ class ProcessLauncher(private val isolationEnabled: Boolean) {
             user == null -> environment.putAll(env)
             !isolationEnabled -> {
                 environment["HOME"] = user.home
+                environment["TMPDIR"] = user.tmpDir
                 environment.putAll(env)
             }
             // Isolated: `env -i` in the argv sets the whole environment
         }
         return builder.start()
     }
+
+    /** Private temp dir (mode 700, made by the provisioner), so temp files never land in the shared `/tmp`. */
+    private val UserContext.tmpDir get() = "$home/tmp"
 
     private companion object {
         /** `env -i` drops the server's PATH; agent CLIs are installed under these directories. */

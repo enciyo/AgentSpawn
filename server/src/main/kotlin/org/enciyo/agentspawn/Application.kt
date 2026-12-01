@@ -27,6 +27,9 @@ import org.enciyo.agentspawn.configs.handle
 import org.enciyo.agentspawn.di.appModule
 import org.enciyo.agentspawn.features.agent.agentRoute
 import org.enciyo.agentspawn.features.auth.AuthService
+import org.enciyo.agentspawn.features.auth.LinuxUserProvisioner
+import org.enciyo.agentspawn.features.auth.UserContextFactory
+import org.enciyo.agentspawn.features.auth.UserRepository
 import org.enciyo.agentspawn.features.auth.authRoute
 import org.enciyo.agentspawn.features.auth.authenticated
 import org.enciyo.agentspawn.features.auth.sessionAuth
@@ -53,9 +56,17 @@ suspend fun Application.module() {
     configureDatabases(appConfig)
     // Needs the users table, so it runs after migrations
     inject<AuthService>().value.bootstrapAdmin(appConfig.adminUsername, appConfig.adminPassword)
+    ensureUserAccounts()
     configureRouting()
     // Needs the database, so it starts after migrations
     inject<WorktreeCleanup>().value.start()
+}
+
+/** Container rebuilds wipe `/etc/passwd` but keep the homes, so every start recreates the users' accounts. */
+private suspend fun Application.ensureUserAccounts() {
+    val users by inject<UserRepository>()
+    val contexts by inject<UserContextFactory>()
+    inject<LinuxUserProvisioner>().value.ensureAll(users.all().map(contexts::of))
 }
 
 internal fun Application.configurePlugins() {

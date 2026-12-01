@@ -46,6 +46,8 @@ services:
       POSTGRES_PASSWORD: password
       # Claude keeps .claude.json in this folder too, so one volume holds its whole login
       CLAUDE_CONFIG_DIR: /root/.claude
+      # KTOR_ENV development would otherwise keep the user homes under $HOME
+      USERS_ROOT: /data/users
     # Logins and agent workspaces survive container rebuilds.
     # /root itself is not a volume: the Cursor CLI lives in /root/.local and must update with the image.
     volumes:

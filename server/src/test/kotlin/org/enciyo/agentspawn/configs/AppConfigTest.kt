@@ -19,10 +19,16 @@ class AppConfigTest {
             "POSTGRES_DB" to "agentspawn",
             "POSTGRES_USER" to "user",
             "POSTGRES_PASSWORD" to "password",
+            "HOME" to "/home/dev",
         )
-        listOf("application-development.conf", "application-production.conf").forEach { file ->
+        // /data/users is not writable on a developer machine, so development keeps the homes under HOME
+        val usersRoots = mapOf(
+            "application-development.conf" to "/home/dev/.agentspawn-users",
+            "application-production.conf" to "/data/users",
+        )
+        usersRoots.forEach { (file, usersRoot) ->
             val config = load(file, env = database)
-            assertEquals("/data/users", config.usersRoot, file)
+            assertEquals(usersRoot, config.usersRoot, file)
             assertFalse(config.isolationEnabled, file)
             assertNull(config.adminUsername, file)
             assertNull(config.adminPassword, file)
@@ -34,6 +40,7 @@ class AppConfigTest {
         val config = load(
             "application-development.conf",
             env = mapOf(
+                "HOME" to "/home/dev",
                 "USERS_ROOT" to "/srv/users",
                 "ISOLATION_ENABLED" to "true",
                 "ADMIN_USERNAME" to "admin",

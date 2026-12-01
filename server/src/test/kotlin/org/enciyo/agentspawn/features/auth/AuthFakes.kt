@@ -1,5 +1,7 @@
 package org.enciyo.agentspawn.features.auth
 
+import arrow.core.Either
+import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.AgentDto
 import org.enciyo.agentspawn.api.AgentStatus
 import org.enciyo.agentspawn.features.agent.AgentRepository
@@ -51,15 +53,25 @@ internal class FakeSessions : SessionRepository {
     }
 }
 
-internal class RecordingProvisioner : UserProvisioner {
-    val calls = mutableListOf<String>()
+/** Records into [calls], which [RecordingLogins] can share to show the order of both. */
+internal class RecordingProvisioner(val calls: MutableList<String> = mutableListOf()) : UserProvisioner {
+    var ensureResult: Either<AppError, Unit> = Either.Right(Unit)
+    var removeResult: Either<AppError, Unit> = Either.Right(Unit)
 
-    override suspend fun ensure(user: UserContext) {
+    override suspend fun ensure(user: UserContext): Either<AppError, Unit> {
         calls += "ensure ${user.linuxUser}"
+        return ensureResult
     }
 
-    override suspend fun remove(user: UserContext) {
+    override suspend fun remove(user: UserContext): Either<AppError, Unit> {
         calls += "remove ${user.linuxUser}"
+        return removeResult
+    }
+}
+
+internal class RecordingLogins(val calls: MutableList<String> = mutableListOf()) : PendingLogins {
+    override fun forget(userId: Int) {
+        calls += "forget login $userId"
     }
 }
 
@@ -88,7 +100,10 @@ internal class FakeAgents : AgentRepository {
 internal class AuthFixture(var now: Long = 1_000_000L) {
     val users = FakeUsers()
     val sessions = FakeSessions()
-    val provisioner = RecordingProvisioner()
+    /** Provisioner and login calls in the order they happened. */
+    val calls = mutableListOf<String>()
+    val provisioner = RecordingProvisioner(calls)
+    val logins = RecordingLogins(calls)
     val agents = FakeAgents()
     val contexts = UserContextFactory("/data/users")
     val service = AuthService(
@@ -97,6 +112,7 @@ internal class AuthFixture(var now: Long = 1_000_000L) {
         contexts = contexts,
         provisioner = provisioner,
         agents = agents,
+        logins = logins,
         clock = { now },
     )
 }

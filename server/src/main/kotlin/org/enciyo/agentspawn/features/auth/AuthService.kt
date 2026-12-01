@@ -23,6 +23,7 @@ class AuthService(
     private val contexts: UserContextFactory,
     private val provisioner: UserProvisioner,
     private val agents: AgentRepository,
+    private val logins: PendingLogins,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun login(request: LoginRequest): Either<AppError, LoginResponse> = either {
@@ -59,13 +60,18 @@ class AuthService(
                 }
             }
             .bind()
+        // No user row without a Linux account behind it
         provisioner.ensure(contexts.of(user))
+            .onLeft { users.delete(user.id) }
+            .bind()
         user.toDto()
     }
 
     /**
      * Deletes user [id] on behalf of [currentUser], who may not delete themself, and never the last admin.
-     * Removes the Linux account first; deleting the row also drops the user's sessions and agents.
+     * Cancels the user's pending login and removes the Linux account (killing its processes) first;
+     * deleting the row also drops the user's sessions and agents. If the account cannot be removed,
+     * the row stays so the delete can be retried.
      */
     suspend fun deleteUser(id: Int): Either<AppError, Unit> = either {
         val user = users.byId(id) ?: raise(AppError.NotFound("User not found: $id"))
@@ -73,7 +79,8 @@ class AuthService(
         ensure(!user.isAdmin || users.all().count { it.isAdmin } > 1) {
             AppError.Conflict("Cannot delete the last admin")
         }
-        provisioner.remove(contexts.of(user))
+        logins.forget(user.id)
+        provisioner.remove(contexts.of(user)).bind()
         users.delete(user.id)
     }
 
