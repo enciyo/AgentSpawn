@@ -9,6 +9,8 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.CreateAgentRequest
@@ -162,6 +164,19 @@ class UserScopedStateTest {
         // Claude names a session folder after its cwd: <home>/projects/<chatId> -> -<home>-projects-<chatId>
         val key = "${userA.home}/projects".replace(Regex("[^A-Za-z0-9]"), "-")
         assertTrue(shell.calls.single().command.contains(".claude/projects/$key-*/*.jsonl"), shell.calls.single().command)
+    }
+
+    @Test
+    fun `claude reads the mcp config as the user`() = runTest {
+        // Read by the server (root), a link the user planted at ~/.agentspawn/mcp.json would hand them
+        // another user's MCP tokens; the user's own process can only open what the user can
+        shell.output = { """{"mcpServers":{"docs":{"command":"npx","env":{"TOKEN":"t"}}}}""" }
+        val claude = ClaudeCli(shell, FileCli(shell), launcher)
+
+        val servers = withContext(userA) { claude.mcpServers() }
+
+        assertEquals(listOf("cat ~/.agentspawn/mcp.json"), shell.commandsOf(userA).map { it.trim() })
+        assertEquals("docs", servers.single().jsonObject["name"]?.jsonPrimitive?.content)
     }
 
     @Test

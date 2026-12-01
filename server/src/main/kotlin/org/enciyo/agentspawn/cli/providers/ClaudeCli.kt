@@ -26,7 +26,6 @@ import org.enciyo.agentspawn.cli.acp.AcpAgent
 import org.enciyo.agentspawn.cli.agent.AgentCli
 import org.enciyo.agentspawn.features.auth.PendingLogins
 import org.enciyo.agentspawn.features.auth.currentUser
-import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 
@@ -117,10 +116,15 @@ class ClaudeCli(
         fileCli.delete(agentspawnSessions())
     }
 
-    /** Converts the current user's ~/.agentspawn/mcp.json into an ACP McpServer list (stdio or http). */
-    private suspend fun mcpServers(): JsonArray {
-        val file = File(Folders.expandHome(Folders.MCP_CONFIG))
-        val config = runCatching { json.decodeFromString<McpConfigDto>(file.readText()) }
+    /**
+     * Converts the current user's ~/.agentspawn/mcp.json into an ACP McpServer list (stdio or http).
+     * Read by a process of the user, not the server: the server (root) would follow a link the user planted
+     * there into another user's home and hand them that user's MCP tokens.
+     */
+    internal suspend fun mcpServers(): JsonArray {
+        val text = fileCli.read(Folders.MCP_CONFIG).getOrNull()?.takeIf { it.exitCode == 0 }?.output
+            ?: return JsonArray(emptyList())
+        val config = runCatching { json.decodeFromString<McpConfigDto>(text) }
             .getOrNull() ?: return JsonArray(emptyList())
         return buildJsonArray {
             config.mcpServers.forEach { (name, server) ->
