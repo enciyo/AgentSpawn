@@ -51,9 +51,12 @@ class LinuxUserProvisioner(
         run(user, "mkdir -p $home && chown ${user.uid}:${user.uid} $home && chmod 700 $home").bind()
         // Everything inside the home is made as the user. The user can replace ~/tmp with a link to /etc or
         // another home, and a root chown or chmod would follow that link and hand them the target.
+        // `env -i`: the server's environment holds POSTGRES_PASSWORD and ADMIN_PASSWORD, and the user can
+        // read the environment of a process running as them.
         run(
             user,
             "setpriv --reuid=${user.uid} --regid=${user.uid} --clear-groups --no-new-privs --inh-caps=-all -- " +
+                "env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin " +
                 "sh -c 'mkdir -p \"\$1\" && chmod 700 \"\$1\"' _ $tmp",
         ).bind()
     }

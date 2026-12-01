@@ -26,10 +26,22 @@ class UserProvisionerTest {
                     "--home-dir '/data/users/4' --shell /bin/sh as_u4",
                 "mkdir -p '/data/users/4' && chown 10004:10004 '/data/users/4' && chmod 700 '/data/users/4'",
                 "setpriv --reuid=10004 --regid=10004 --clear-groups --no-new-privs --inh-caps=-all -- " +
+                    "env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin " +
                     "sh -c 'mkdir -p \"\$1\" && chmod 700 \"\$1\"' _ '/data/users/4/tmp'",
             ),
             shell.commands,
         )
+    }
+
+    @Test
+    fun `commands run as the user do not inherit the server environment`() = runBlocking {
+        // The server's environment holds POSTGRES_PASSWORD and ADMIN_PASSWORD; the user can read the
+        // environment of its own processes
+        provisioner().ensure(ayse)
+
+        val asUser = shell.commands.filter { it.startsWith("setpriv --reuid=10004 ") }
+        assertTrue(asUser.isNotEmpty())
+        assertTrue(asUser.all { " -- env -i " in it }, asUser.toString())
     }
 
     @Test
