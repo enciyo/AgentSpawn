@@ -1,17 +1,22 @@
 # AgentSpawn — Server (Ktor API) + Web (Compose JS static)
 # Sıra: postgres (healthy) → server (healthy) → web
 # docker compose up --build → API: 8080, Web: 3000
+# Needs a .env (never committed) with POSTGRES_PASSWORD, plus ADMIN_USERNAME/ADMIN_PASSWORD for the first start.
 
 services:
   postgres:
     image: postgres:17
     container_name: agentspawn-postgres
+    # Agent processes share the server's network, so they can reach this database. With a known
+    # password an agent could add a session for another user, so the password lives only in .env.
+    # An existing postgres_data volume keeps its old password: see scripts/migrate-root-to-admin.sh.
     environment:
       POSTGRES_USER: postgresql
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ktor_tutorial_db
     ports:
-      - "5432:5432"
+      # Host-only, for local development; the server reaches it over the compose network
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -51,7 +56,7 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ktor_tutorial_db
       POSTGRES_USER: postgresql
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       # KTOR_ENV development would otherwise keep the user homes under $HOME
       USERS_ROOT: /data/users
       ISOLATION_ENABLED: "true"

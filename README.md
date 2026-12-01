@@ -252,14 +252,39 @@ The configuration is stored in `~/.agentspawn/mcp.json` and passed to Claude Cod
 
 ### Quick Start with Docker Compose
 
+Create a `.env` file next to `docker-compose.yml` (it is git-ignored):
+
+```bash
+POSTGRES_PASSWORD=<strong random password>
+ADMIN_USERNAME=admin              # first admin, created only while there are no users
+ADMIN_PASSWORD=<admin password>
+```
+
 ```bash
 docker compose up --build
 ```
 
 This starts:
-- **PostgreSQL** on port `5432`
+- **PostgreSQL** on `127.0.0.1:5432` (reachable from this machine only)
 - **Server (Ktor API)** on port `8080`
 - **Web UI (Compose JS)** on port `3000`
+
+Each user's agents run as that user's own Linux account (`as_u<id>`), with a private home under `/data/users`.
+
+#### Upgrading from the single-user version
+
+The old logins and workspaces are in the `/root` volumes, and the existing database keeps its old
+password (`POSTGRES_PASSWORD` only applies when the database is first created). With `.env` in place, run once:
+
+```bash
+docker compose build server
+docker compose stop server
+# Type the POSTGRES_PASSWORD value from .env
+docker compose exec postgres psql -U postgresql -c '\password postgresql'
+# Copies the /root data into the first admin's home (/data/users/1)
+docker compose run --rm --no-deps server /app/scripts/migrate-root-to-admin.sh
+docker compose up -d
+```
 
 ### Manual Setup
 
@@ -282,8 +307,10 @@ This starts:
 | `POSTGRES_PORT` | `5432` | Database port |
 | `POSTGRES_DB` | `ktor_tutorial_db` | Database name |
 | `POSTGRES_USER` | `postgresql` | Database user |
-| `POSTGRES_PASSWORD` | `password` | Database password |
-| `API_KEY` | `default` | API authentication key |
+| `POSTGRES_PASSWORD` | `password` (required in Docker Compose) | Database password |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | First admin, created only while there are no users |
+| `USERS_ROOT` | `/data/users` (`~/.agentspawn-users` in development) | Parent of the user homes |
+| `ISOLATION_ENABLED` | `false` (`true` in Docker Compose) | Runs each user's processes as their own Linux account |
 
 ### Docker (Individual Images)
 

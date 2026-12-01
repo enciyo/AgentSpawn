@@ -252,14 +252,39 @@ Yapılandırma `~/.agentspawn/mcp.json` dosyasında tutulur ve ACP `session/new`
 
 ### Docker Compose ile Hızlı Başlangıç
 
+`docker-compose.yml` ile aynı klasörde bir `.env` dosyası oluşturun (git'e girmez):
+
+```bash
+POSTGRES_PASSWORD=<güçlü, rastgele bir şifre>
+ADMIN_USERNAME=admin              # ilk admin, yalnızca hiç kullanıcı yokken oluşturulur
+ADMIN_PASSWORD=<admin şifresi>
+```
+
 ```bash
 docker compose up --build
 ```
 
 Bu komut şunları başlatır:
-- **PostgreSQL** — port `5432`
+- **PostgreSQL** — `127.0.0.1:5432` (yalnızca bu makineden erişilir)
 - **Sunucu (Ktor API)** — port `8080`
 - **Web Arayüzü (Compose JS)** — port `3000`
+
+Her kullanıcının agent'ları o kullanıcının kendi Linux hesabıyla (`as_u<id>`) çalışır; ev klasörü `/data/users` altında ve yalnızca ona açıktır.
+
+#### Tek kullanıcılı sürümden yükseltme
+
+Eski girişler ve çalışma alanları `/root` volume'larında durur. Mevcut veritabanı da eski şifresini korur
+(`POSTGRES_PASSWORD` yalnızca veritabanı ilk kez oluşturulurken uygulanır). `.env` hazırken bir kez çalıştırın:
+
+```bash
+docker compose build server
+docker compose stop server
+# .env'deki POSTGRES_PASSWORD değerini yazın
+docker compose exec postgres psql -U postgresql -c '\password postgresql'
+# /root verisini ilk adminin ev klasörüne (/data/users/1) kopyalar
+docker compose run --rm --no-deps server /app/scripts/migrate-root-to-admin.sh
+docker compose up -d
+```
 
 ### Manuel Kurulum
 
@@ -282,8 +307,10 @@ Bu komut şunları başlatır:
 | `POSTGRES_PORT` | `5432` | Veritabanı portu |
 | `POSTGRES_DB` | `ktor_tutorial_db` | Veritabanı adı |
 | `POSTGRES_USER` | `postgresql` | Veritabanı kullanıcısı |
-| `POSTGRES_PASSWORD` | `password` | Veritabanı şifresi |
-| `API_KEY` | `default` | API doğrulama anahtarı |
+| `POSTGRES_PASSWORD` | `password` (Docker Compose'da zorunlu) | Veritabanı şifresi |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | İlk admin, yalnızca hiç kullanıcı yokken oluşturulur |
+| `USERS_ROOT` | `/data/users` (development'ta `~/.agentspawn-users`) | Kullanıcı ev klasörlerinin üst klasörü |
+| `ISOLATION_ENABLED` | `false` (Docker Compose'da `true`) | Her kullanıcının süreçlerini kendi Linux hesabıyla çalıştırır |
 
 ### Docker (Tekli İmajlar)
 

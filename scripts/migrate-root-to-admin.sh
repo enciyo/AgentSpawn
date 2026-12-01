@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # One-time move of the single-user data in /root to the first admin's home.
 #
 # Before multi-user, every login and workspace lived under /root (the old Docker volumes). Now each
@@ -6,14 +6,18 @@
 # This copies the old data into the home of user 1, the admin that ADMIN_USERNAME/ADMIN_PASSWORD
 # create on an empty users table. Pass another user id as the first argument if the admin got one.
 #
-# Run it once, as root, inside the new server image, while the server is stopped:
-#   docker compose build server
-#   docker compose stop server
-#   docker compose run --rm --no-deps server /app/scripts/migrate-root-to-admin.sh
-#   docker compose up -d
+# Upgrade steps (run once, as root, inside the new server image, while the server is stopped):
+#   1. Put ADMIN_USERNAME, ADMIN_PASSWORD and a strong POSTGRES_PASSWORD in .env.
+#   2. docker compose build server
+#   3. docker compose stop server
+#   4. The existing postgres_data volume keeps its old password (POSTGRES_PASSWORD only applies when
+#      the database is first created). Set the new one, typing the POSTGRES_PASSWORD value:
+#        docker compose exec postgres psql -U postgresql -c '\password postgresql'
+#   5. docker compose run --rm --no-deps server /app/scripts/migrate-root-to-admin.sh
+#   6. docker compose up -d
 # On start the server creates the account as_u1 and keeps the migrated home as it is.
 # The old /root volumes are only read; remove them one release later.
-set -eu
+set -euo pipefail
 
 user_id="${1:-1}"
 case "$user_id" in
@@ -56,7 +60,12 @@ if [ $# -eq 0 ]; then
     exit 1
 fi
 echo "Copying $* from /root to $dest"
-tar -cf - "$@" | as_user tar -xpf - -C "$dest"
+# pipefail: a file the reading tar skips must fail the copy, not only an error of the writing tar
+if ! tar -cf - "$@" | as_user tar -xpf - -C "$dest"; then
+    echo "Copy failed; a partial copy is left in $dest. Fix the error above, delete the copied" \
+        "folders from $dest and run again." >&2
+    exit 1
+fi
 
 # The old compose set CLAUDE_CONFIG_DIR=/root/.claude, so .claude.json was kept inside that folder.
 # Without the variable Claude reads ~/.claude.json.
