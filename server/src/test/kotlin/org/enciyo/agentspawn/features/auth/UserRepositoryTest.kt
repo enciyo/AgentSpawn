@@ -1,14 +1,12 @@
 package org.enciyo.agentspawn.features.auth
 
 import kotlinx.coroutines.runBlocking
-import org.flywaydb.core.Flyway
-import org.jetbrains.exposed.v1.jdbc.Database
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
-import java.util.UUID
+import org.enciyo.agentspawn.connectTestDatabase
+import java.sql.SQLException
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class UserRepositoryTest {
@@ -17,17 +15,7 @@ class UserRepositoryTest {
     private val sessions: SessionRepository = SessionRepositoryImpl()
 
     @BeforeTest
-    fun setUp() {
-        // A fresh in-memory database per test, migrated with the real Flyway scripts.
-        // DATABASE_TO_LOWER folds unquoted identifiers to lower case like Postgres does.
-        val url = "jdbc:h2:mem:test-${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
-        Flyway.configure()
-            .dataSource(url, "sa", "")
-            .locations("classpath:db/migration")
-            .load()
-            .migrate()
-        TransactionManager.defaultDatabase = Database.connect(url, user = "sa", password = "")
-    }
+    fun setUp() = connectTestDatabase()
 
     @Test
     fun `create then find by username`() = runBlocking {
@@ -38,9 +26,11 @@ class UserRepositoryTest {
     }
 
     @Test
-    fun `duplicate username fails`(): Unit = runBlocking {
+    fun `duplicate username fails with unique violation`(): Unit = runBlocking {
         repo.create("ayse", "h", false)
-        assertFails { repo.create("ayse", "h", false) }
+        // AuthService maps this SQLState to AppError.Conflict
+        val error = assertFailsWith<SQLException> { repo.create("ayse", "h", false) }
+        assertEquals("23505", error.sqlState)
     }
 
     @Test

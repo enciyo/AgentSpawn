@@ -5,16 +5,23 @@ import io.ktor.util.reflect.*
 
 
 data class AppConfig(
-    val isAuthEnable: Boolean,
-    val apiKey: String,
     val database: DatabaseConfig,
+    /** Parent of every user's home directory (`<usersRoot>/<userId>`). */
+    val usersRoot: String,
+    /** Runs each user's processes as that user's Linux account; off for local development. */
+    val isolationEnabled: Boolean,
+    /** First admin, created only while there are no users. */
+    val adminUsername: String?,
+    val adminPassword: String?,
 ) {
     companion object {
         fun from(config: ApplicationConfig) =
             AppConfig(
-                isAuthEnable = config["settings.auth.enabled"],
-                apiKey = config["settings.api_key"],
-                database = DatabaseConfig.from(config)
+                database = DatabaseConfig.from(config),
+                usersRoot = config["settings.users_root"],
+                isolationEnabled = config["settings.isolation.enabled"],
+                adminUsername = config.propertyOrNull("settings.admin.username")?.getString(),
+                adminPassword = config.propertyOrNull("settings.admin.password")?.getString(),
             )
     }
 }

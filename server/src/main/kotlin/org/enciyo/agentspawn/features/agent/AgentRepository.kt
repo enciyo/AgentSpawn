@@ -11,8 +11,10 @@ import org.enciyo.agentspawn.features.agent.model.Agent
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
+import org.jetbrains.exposed.v1.jdbc.update
 
 
 interface AgentRepository {
@@ -28,6 +30,9 @@ interface AgentRepository {
 
     /** Chats whose PR was last opened or updated before [epochMillis]. */
     suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto>
+
+    /** Gives every agent without an owner (created before there were users) to [userId]. */
+    suspend fun assignOrphansTo(userId: Int)
 }
 
 class AgentRepositoryImpl : AgentRepository {
@@ -109,6 +114,14 @@ class AgentRepositoryImpl : AgentRepository {
         suspendTransaction {
             AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
                 it.lastModel = model
+            }
+        }
+    }
+
+    override suspend fun assignOrphansTo(userId: Int) {
+        suspendTransaction {
+            AgentTable.update({ AgentTable.userId.isNull() }) {
+                it[AgentTable.userId] = userId
             }
         }
     }

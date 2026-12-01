@@ -20,8 +20,12 @@ import org.enciyo.agentspawn.features.agent.AgentRepositoryImpl
 import org.enciyo.agentspawn.features.agent.AgentService
 import org.enciyo.agentspawn.features.agent.WorktreeCleanup
 import org.enciyo.agentspawn.features.agent.AgentStreamHub
+import org.enciyo.agentspawn.features.auth.AuthService
+import org.enciyo.agentspawn.features.auth.NoopUserProvisioner
 import org.enciyo.agentspawn.features.auth.SessionRepository
 import org.enciyo.agentspawn.features.auth.SessionRepositoryImpl
+import org.enciyo.agentspawn.features.auth.UserContextFactory
+import org.enciyo.agentspawn.features.auth.UserProvisioner
 import org.enciyo.agentspawn.features.auth.UserRepository
 import org.enciyo.agentspawn.features.auth.UserRepositoryImpl
 import org.enciyo.agentspawn.features.github.GithubService
@@ -57,6 +61,10 @@ val Application.appModule
             singleOf(::McpService)
             singleOf(::ProcessService)
             singleOf(::SystemStatsService)
+            // The clock keeps its default, so Koin must not try to inject it
+            single { AuthService(get(), get(), get(), get(), get()) }
+            single { UserContextFactory(get<AppConfig>().usersRoot) }
+            singleOf(::NoopUserProvisioner) bind UserProvisioner::class
 
             singleOf(::AgentRepositoryImpl) bind AgentRepository::class
             singleOf(::UserRepositoryImpl) bind UserRepository::class

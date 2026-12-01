@@ -10,8 +10,6 @@ import io.github.smiley4.ktorredoc.redoc
 import io.ktor.server.sse.SSE
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.auth.apikey.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
@@ -45,22 +43,19 @@ fun main(args: Array<String>) {
 suspend fun Application.module() {
     install(Koin) { handle() }
     val appConfig by inject<AppConfig>()
-    configurePlugins(appConfig)
+    configurePlugins()
     configureDatabases(appConfig)
-    configureRouting(appConfig)
+    configureRouting()
     // Needs the database, so it starts after migrations
     inject<WorktreeCleanup>().value.start()
 }
 
-private fun Application.configurePlugins(appConfig: AppConfig) {
+private fun Application.configurePlugins() {
     install(ContentNegotiation) { handle() }
     install(CORS) { handle() }
     install(RequestValidation) { handle() }
     install(StatusPages) { handle() }
     install(SSE)
-    if (appConfig.isAuthEnable) {
-        install(Authentication) { handle(appConfig) }
-    }
 }
 
 context(application: Application)
@@ -69,43 +64,18 @@ private fun KoinKtorApplication.handle() {
     modules(application.appModule)
 }
 
-private fun AuthenticationConfig.handle(appConfig: AppConfig) {
-    apiKey {
-        validate { it.takeIf { it == appConfig.apiKey } }
-        challenge { call ->
-            call.respond(
-                HttpStatusCode.Unauthorized,
-                AppError.Unauthorized("You are not authorized to perform this action")
-            )
-        }
-    }
-}
-
-private fun Routing.authenticateIfEnabled(
-    config: AppConfig,
-    block: Route.() -> Unit
-) {
-    when {
-        config.isAuthEnable -> authenticate { block() }
-        else -> block()
-    }
-}
-
-
-private fun Application.configureRouting(appConfig: AppConfig) {
+private fun Application.configureRouting() {
     routing {
         get("/") { call.respondRedirect("/swagger", permanent = true) }
-        authenticateIfEnabled(appConfig) {
-            shellRoute()
-            agentRoute()
-            githubRoute()
-            mcpRoute()
-            processRoute()
-            swaggerUI(path = "swagger") { handle() }
-            openAPI(path = "openapi") { handle() }
-            route("redoc") {
-                redoc(openApiUrl = "openapi")
-            }
+        shellRoute()
+        agentRoute()
+        githubRoute()
+        mcpRoute()
+        processRoute()
+        swaggerUI(path = "swagger") { handle() }
+        openAPI(path = "openapi") { handle() }
+        route("redoc") {
+            redoc(openApiUrl = "openapi")
         }
     }
 }
