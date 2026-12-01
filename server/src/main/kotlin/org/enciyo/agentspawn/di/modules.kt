@@ -20,6 +20,10 @@ import org.enciyo.agentspawn.features.agent.AgentRepositoryImpl
 import org.enciyo.agentspawn.features.agent.AgentService
 import org.enciyo.agentspawn.features.agent.WorktreeCleanup
 import org.enciyo.agentspawn.features.agent.AgentStreamHub
+import org.enciyo.agentspawn.features.auth.SessionRepository
+import org.enciyo.agentspawn.features.auth.SessionRepositoryImpl
+import org.enciyo.agentspawn.features.auth.UserRepository
+import org.enciyo.agentspawn.features.auth.UserRepositoryImpl
 import org.enciyo.agentspawn.features.github.GithubService
 import org.enciyo.agentspawn.features.mcp.McpService
 import org.enciyo.agentspawn.features.process.ProcessService
@@ -55,6 +59,8 @@ val Application.appModule
             singleOf(::SystemStatsService)
 
             singleOf(::AgentRepositoryImpl) bind AgentRepository::class
+            singleOf(::UserRepositoryImpl) bind UserRepository::class
+            singleOf(::SessionRepositoryImpl) bind SessionRepository::class
             singleOf(::DefaultAgentProviderFactory) bind AgentProviderFactory::class
 
             single {
