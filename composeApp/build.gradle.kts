@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
-    kotlin("plugin.serialization") version "2.3.0"
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.composeHotReload)
 }
 
@@ -89,6 +89,7 @@ kotlin {
             implementation(projects.shared)
             implementation(libs.arrow.core)
             implementation(libs.androidx.navigation.compose)
+            implementation(libs.markdown.renderer.m3)
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0-alpha06")
 
             implementation(project.dependencies.platform(libs.koin.bom))

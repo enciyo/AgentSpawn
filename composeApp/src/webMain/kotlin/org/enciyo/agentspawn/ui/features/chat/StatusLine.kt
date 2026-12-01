@@ -7,12 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.DropdownMenu
+import org.enciyo.agentspawn.ui.design.AppDropdownMenu
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,6 +53,7 @@ data class StatusLineActions(
     val onSendMessage: () -> Unit,
     val onCancelAgent: () -> Unit = {},
     val onToggleAutoCommit: () -> Unit = {},
+    val onToggleScratch: () -> Unit = {},
 )
 
 @Composable
@@ -64,115 +67,17 @@ internal fun StatusLine(
     isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val canEditRepoBranch = !isChatStarted && !isLoading
-    val canEditProvider = !isChatStarted && !isLoading
     val canInteract = !isLoading
     val hasProvider = selectedProvider.isNotBlank()
-    var contextOpen by remember { mutableStateOf(false) }
-    val hasContext = state.isVisibleRepositorySelection || state.isVisibleBranchSelection
-    val contextLabel = listOf(
-        state.selectedRepository.substringAfter('/'),
-        state.selectedBranch,
-    ).filter { it.isNotBlank() }.joinToString(" \u00B7 ").ifBlank { "Repository" }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 32.dp)
-            .padding(horizontal = 16.dp),
+            .defaultMinSize(minHeight = 36.dp)
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.End,
     ) {
-        AnimatedVisibility(hasContext, modifier = Modifier.weight(1f, fill = false)) {
-            Box {
-                Row(
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable { contextOpen = true }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Sync,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = contextLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                DropdownMenu(
-                    expanded = contextOpen,
-                    onDismissRequest = { contextOpen = false },
-                    modifier = Modifier.width(320.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PopoverRow("Repository") {
-                            DropdownSelector(
-                                items = state.repositories,
-                                selectedItem = state.selectedRepository,
-                                isEnable = canEditRepoBranch,
-                                onItemSelected = actions.onSelectRepo,
-                                searchQuery = state.searchRepo,
-                                onSearch = actions.onSearchRepo,
-                                onExpand = actions.onExpandRepo,
-                                isLoading = state.isRepoLoading,
-                                displayText = { it.substringAfter('/') },
-                            )
-                        }
-                        PopoverRow("Base branch") {
-                            DropdownSelector(
-                                items = state.branches,
-                                selectedItem = state.selectedBranch,
-                                isEnable = canEditRepoBranch,
-                                onItemSelected = actions.onSelectBranch,
-                                searchQuery = state.searchBranch,
-                                onSearch = actions.onSearchBranch,
-                                onExpand = actions.onExpandBranch,
-                                isLoading = state.isBranchLoading,
-                            )
-                        }
-                        if (state.isVisibleTargetBranch(isChatStarted)) {
-                            PopoverRow("Target branch") {
-                                TargetBranch(
-                                    value = state.targetBranch,
-                                    onValueChange = actions.onChangeTargetBranch,
-                                    isEnabled = canEditRepoBranch,
-                                )
-                            }
-                        }
-                        if (!isChatStarted) {
-                            PopoverRow("Auto-PR") {
-                                Switch(
-                                    checked = state.autoCommit,
-                                    onCheckedChange = { actions.onToggleAutoCommit() },
-                                    enabled = canEditRepoBranch,
-                                    modifier = Modifier.scale(0.7f),
-                                )
-                            }
-                        }
-                        PopoverRow("Provider") {
-                            ProviderSelector(
-                                selectedProvider = selectedProvider,
-                                providers = providers,
-                                onSelectProvider = actions.onSelectProvider,
-                                isEnable = canEditProvider,
-                            )
-                        }
-                    }
-                }
-            }
-        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -187,37 +92,168 @@ internal fun StatusLine(
                 visible = hasProvider && (state.filteredModels.isNotEmpty() || state.searchModel.isNotBlank()),
                 providerLabel = selectedProvider,
             )
-            AnimatedVisibility(isChatRunning) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f))
-                        .clickable(onClick = actions.onCancelAgent)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+            when {
+                // While the agent runs the send button turns into a stop button
+                isChatRunning -> RoundActionButton(
+                    onClick = actions.onCancelAgent,
+                    contentDescription = "Stop",
+                ) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                    )
+                }
+
+                state.isVisibleSendButton && canInteract -> RoundActionButton(
+                    onClick = actions.onSendMessage,
+                    contentDescription = "Send (Enter)",
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Cancel,
+                        imageVector = Icons.Default.ArrowUpward,
+                        tint = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.error,
-                        contentDescription = "Cancel Run",
-                    )
-                    Text(
-                        text = "Cancel",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
+                        contentDescription = null,
                     )
                 }
             }
-            AnimatedVisibility(state.isVisibleSendButton && canInteract) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Default.Send,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable(onClick = actions.onSendMessage),
-                    contentDescription = "Command + Enter",
+        }
+    }
+}
+
+@Composable
+private fun RoundActionButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurface)
+            .clickable(onClickLabel = contentDescription, onClick = onClick),
+    ) { content() }
+}
+
+/** Repository/branch picker shown as a chip above the composer (like Cursor's "Start from scratch"). */
+@Composable
+internal fun ContextSelector(
+    state: InputState,
+    actions: StatusLineActions,
+    selectedProvider: String,
+    providers: List<String>,
+    isChatStarted: Boolean,
+    isLoading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val canEditRepoBranch = !isChatStarted && !isLoading
+    val canEditProvider = !isChatStarted && !isLoading
+    var contextOpen by remember { mutableStateOf(false) }
+    val contextLabel = if (state.isScratch) "Start from scratch" else listOf(
+        state.selectedRepository.substringAfter('/'),
+        state.selectedBranch,
+    ).filter { it.isNotBlank() }.joinToString(" \u00B7 ").ifBlank { "Repository" }
+
+    // Always visible: scratch mode needs no repository, so the chip is the way into it
+    Box(modifier = modifier) {
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { contextOpen = true }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = contextLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            AppDropdownMenu(
+                expanded = contextOpen,
+                onDismissRequest = { contextOpen = false },
+                modifier = Modifier.width(320.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PopoverRow("Start from scratch") {
+                        Switch(
+                            checked = state.isScratch,
+                            onCheckedChange = { actions.onToggleScratch() },
+                            enabled = canEditRepoBranch,
+                            modifier = Modifier.scale(0.7f),
+                        )
+                    }
+                    // Repository settings only matter when working on a repo
+                    if (!state.isScratch) PopoverRow("Repository") {
+                        DropdownSelector(
+                            items = state.repositories,
+                            selectedItem = state.selectedRepository,
+                            isEnable = canEditRepoBranch,
+                            onItemSelected = actions.onSelectRepo,
+                            searchQuery = state.searchRepo,
+                            onSearch = actions.onSearchRepo,
+                            onExpand = actions.onExpandRepo,
+                            isLoading = state.isRepoLoading,
+                            displayText = { it.substringAfter('/') },
+                        )
+                    }
+                    if (!state.isScratch) PopoverRow("Base branch") {
+                        DropdownSelector(
+                            items = state.branches,
+                            selectedItem = state.selectedBranch,
+                            isEnable = canEditRepoBranch,
+                            onItemSelected = actions.onSelectBranch,
+                            searchQuery = state.searchBranch,
+                            onSearch = actions.onSearchBranch,
+                            onExpand = actions.onExpandBranch,
+                            isLoading = state.isBranchLoading,
+                        )
+                    }
+                    if (!state.isScratch && state.isVisibleTargetBranch(isChatStarted)) {
+                        PopoverRow("Target branch") {
+                            TargetBranch(
+                                value = state.targetBranch,
+                                onValueChange = actions.onChangeTargetBranch,
+                                isEnabled = canEditRepoBranch,
+                            )
+                        }
+                    }
+                    if (!isChatStarted && !state.isScratch) {
+                        PopoverRow("Auto-PR") {
+                            Switch(
+                                checked = state.autoCommit,
+                                onCheckedChange = { actions.onToggleAutoCommit() },
+                                enabled = canEditRepoBranch,
+                                modifier = Modifier.scale(0.7f),
+                            )
+                        }
+                    }
+                    PopoverRow("Provider") {
+                        ProviderSelector(
+                            selectedProvider = selectedProvider,
+                            providers = providers,
+                            onSelectProvider = actions.onSelectProvider,
+                            isEnable = canEditProvider,
+                        )
+                    }
+                }
             }
         }
     }

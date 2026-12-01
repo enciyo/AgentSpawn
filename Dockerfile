@@ -51,7 +51,9 @@ RUN --mount=type=cache,id=agentspawn-gradle-web,target=/root/.gradle \
 
 RUN --mount=type=cache,id=agentspawn-gradle-web,target=/root/.gradle \
     --mount=type=cache,id=agentspawn-kotlin-web,target=/root/.kotlin \
-    stdbuf -oL -eL ./gradlew :composeApp:jsBrowserProductionWebpack --no-daemon --console=plain
+    stdbuf -oL -eL ./gradlew :composeApp:jsBrowserDistribution --no-daemon --console=plain
+# jsBrowserDistribution = webpack bundle + composeResources (strings, drawables) in dist/js/productionExecutable.
+# The webpack task alone leaves composeResources out, and screens using stringResource() fail to load.
 
 # Kotlin/JS çıktı yolu sürümler arası değişebilir — normalize et
 RUN set -eux; \
@@ -88,9 +90,16 @@ RUN apt-get update && \
     curl -fsSL https://cursor.com/install | bash && \
     rm -rf /var/lib/apt/lists/*
 
+# Claude Code: `claude` CLI (auth) + Node/npx (ACP adapter runs via npx)
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs && \
+    npm install -g @anthropic-ai/claude-code && \
+    npm cache clean --force && \
+    rm -rf /var/lib/apt/lists/*
+
 # Install script: ~/.local/bin (yeni) veya ~/.cursor/bin (eski)
 ENV PATH="/root/.local/bin:/root/.cursor/bin:${PATH}"
-RUN agent --version
+RUN agent --version && claude --version && npx --version
 
 WORKDIR /app
 COPY --from=server-builder /app/server/build/install/server /app

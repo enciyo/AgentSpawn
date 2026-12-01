@@ -1,25 +1,26 @@
 package org.enciyo.agentspawn.ui.features.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import org.enciyo.agentspawn.ui.design.AppPalette
+import org.enciyo.agentspawn.ui.design.AppPrimaryButton
+import org.enciyo.agentspawn.ui.design.AppSecondaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 enum class ProviderAvailability {
@@ -34,8 +35,11 @@ data class ProviderListItem(
     val subtitle: String? = null,
     val availability: ProviderAvailability = ProviderAvailability.Available,
     val isLoading: Boolean = false,
+    /** Secondary actions (e.g. "Disconnect") render as an outlined pill instead of the white primary pill. */
+    val isSecondaryAction: Boolean = false,
 )
 
+/** Cursor-style list: muted header + bordered container with hairline-separated rows. */
 @Composable
 fun ProviderList(
     items: List<ProviderListItem>,
@@ -43,19 +47,22 @@ fun ProviderList(
     modifier: Modifier = Modifier,
     title: String = "Providers",
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .background(AppPalette.Raised)
+                .border(1.dp, AppPalette.Hairline, MaterialTheme.shapes.medium),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge
-            )
-            items.forEach { item ->
+            items.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = AppPalette.Hairline)
                 ProviderListRow(item = item, onAction = { onAction(item) })
             }
         }
@@ -67,62 +74,64 @@ private fun ProviderListRow(
     item: ProviderListItem,
     onAction: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .size(32.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(AppPalette.Hover),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.name.take(1).uppercase(),
+                style = MaterialTheme.typography.labelLarge,
+                color = AppPalette.TextPrimary,
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!item.subtitle.isNullOrBlank()) {
                 Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    text = item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (!item.subtitle.isNullOrBlank()) {
-                    Text(
-                        text = item.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
-            if (item.availability == ProviderAvailability.ComingSoon) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Text(
-                        text = item.actionLabel,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            } else {
-                Button(
-                    onClick = onAction,
-                    enabled = !item.isLoading,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color.Black
-                    )
-                ) {
-                    if (item.isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(item.actionLabel)
-                }
-            }
+        }
+        if (item.availability == ProviderAvailability.ComingSoon) {
+            Text(
+                text = item.actionLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = AppPalette.TextMuted,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .border(1.dp, AppPalette.Hairline, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        } else if (item.isSecondaryAction) {
+            AppSecondaryButton(
+                text = item.actionLabel,
+                onClick = onAction,
+                isLoading = item.isLoading,
+            )
+        } else {
+            AppPrimaryButton(
+                text = item.actionLabel,
+                onClick = onAction,
+                isLoading = item.isLoading,
+            )
         }
     }
 }

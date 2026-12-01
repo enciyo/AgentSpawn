@@ -197,9 +197,14 @@
   <ul>
   <li><a href="#agentsClearGet"><code><span class="http-method">get</span> /agents/clear</code></a></li>
   <li><a href="#agentsCreatePost"><code><span class="http-method">post</span> /agents/create</code></a></li>
+  <li><a href="#agentsEventsGet"><code><span class="http-method">get</span> /agents/events</code></a></li>
+  <li><a href="#agentsIdApprovePost"><code><span class="http-method">post</span> /agents/{id}/approve</code></a></li>
+  <li><a href="#agentsIdCancelPost"><code><span class="http-method">post</span> /agents/{id}/cancel</code></a></li>
+  <li><a href="#agentsIdDiffGet"><code><span class="http-method">get</span> /agents/{id}/diff</code></a></li>
   <li><a href="#agentsIdGet"><code><span class="http-method">get</span> /agents/{id}</code></a></li>
   <li><a href="#agentsIdStreamGet"><code><span class="http-method">get</span> /agents/{id}/stream</code></a></li>
   <li><a href="#agentsListGet"><code><span class="http-method">get</span> /agents/list</code></a></li>
+  <li><a href="#agentsLoginCodePost"><code><span class="http-method">post</span> /agents/login/code</code></a></li>
   <li><a href="#agentsLoginGet"><code><span class="http-method">get</span> /agents/login</code></a></li>
   <li><a href="#agentsLogoutGet"><code><span class="http-method">get</span> /agents/logout</code></a></li>
   <li><a href="#agentsModelsGet"><code><span class="http-method">get</span> /agents/models</code></a></li>
@@ -208,7 +213,6 @@
   </ul>
   <h4><a href="#Default">Default</a></h4>
   <ul>
-  <li><a href="#openapiGet"><code><span class="http-method">get</span> /openapi/{**}</code></a></li>
   <li><a href="#redocFilenameGet"><code><span class="http-method">get</span> /redoc/{filename}</code></a></li>
   <li><a href="#redocGet"><code><span class="http-method">get</span> /redoc</code></a></li>
   <li><a href="#redocIndexHtmlGet"><code><span class="http-method">get</span> /redoc/index.html</code></a></li>
@@ -320,6 +324,167 @@
         <a href="#AgentDto">AgentDto</a>
   </div> <!-- method -->
   <hr/>
+  <div class="method"><a name="agentsEventsGet"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /agents/events</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsEventsGet</span>)</div>
+    <div class="method-notes"></div>
+
+
+
+
+
+
+
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+
+
+    <h3 class="field-label">Responses</h3>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsIdApprovePost"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /agents/{id}/approve</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsIdApprovePost</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+      
+            <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  </div>    </div>  <!-- field-items -->
+
+    <h3 class="field-label">Consumes</h3>
+    This API call consumes the following media types via the <span class="header">Content-Type</span> request header:
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Request body</h3>
+    <div class="field-items">
+      <div class="param">body <a href="#ApproveAgentRequest">ApproveAgentRequest</a> (optional)</div>
+      
+            <div class="param-desc"><span class="param-type">Body Parameter</span> &mdash;  </div>
+                </div>  <!-- field-items -->
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#AgentDto">AgentDto</a>
+      
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/json</div>
+    <pre class="example"><code>{
+  "ref" : "",
+  "lastModel" : "",
+  "provider" : "",
+  "branchName" : "",
+  "id" : "",
+  "sessionId" : "",
+  "title" : "",
+  "repository" : "",
+  "status" : ""
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">202</h4>
+    
+        <a href="#AgentDto">AgentDto</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsIdCancelPost"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /agents/{id}/cancel</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsIdCancelPost</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+      
+            <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  </div>    </div>  <!-- field-items -->
+
+
+
+
+
+
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">200</h4>
+    
+        <a href="#"></a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsIdDiffGet"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /agents/{id}/diff</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsIdDiffGet</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+      
+            <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  </div>    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#AgentDiffDto">AgentDiffDto</a>
+      
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/json</div>
+    <pre class="example"><code>{
+  "hasChanges" : "",
+  "diff" : "",
+  "id" : ""
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">200</h4>
+    
+        <a href="#AgentDiffDto">AgentDiffDto</a>
+  </div> <!-- method -->
+  <hr/>
   <div class="method"><a name="agentsIdGet"></a>
     <div class="method-path">
     <a class="up" href="#__Methods">Up</a>
@@ -426,6 +591,65 @@
     <h4 class="field-label">200</h4>
     
         <a href="#"></a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="agentsLoginCodePost"></a>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /agents/login/code</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">agentsLoginCodePost</span>)</div>
+    <div class="method-notes"></div>
+
+
+    <h3 class="field-label">Consumes</h3>
+    This API call consumes the following media types via the <span class="header">Content-Type</span> request header:
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Request body</h3>
+    <div class="field-items">
+      <div class="param">body <a href="#LoginCodeRequest">LoginCodeRequest</a> (optional)</div>
+      
+            <div class="param-desc"><span class="param-type">Body Parameter</span> &mdash;  </div>
+                </div>  <!-- field-items -->
+
+
+    <h3 class="field-label">Query parameters</h3>
+    <div class="field-items">
+      <div class="param">provider (optional)</div>
+      
+            <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  </div>    </div>  <!-- field-items -->
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#ShellResult">ShellResult</a>
+      
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/json</div>
+    <pre class="example"><code>{
+  "output" : "",
+  "isTimeout" : "",
+  "exitCode" : "",
+  "error" : ""
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">200</h4>
+    
+        <a href="#ShellResult">ShellResult</a>
   </div> <!-- method -->
   <hr/>
   <div class="method"><a name="agentsLoginGet"></a>
@@ -670,27 +894,6 @@
   </div> <!-- method -->
   <hr/>
   <h1><a name="Default">Default</a></h1>
-  <div class="method"><a name="openapiGet"></a>
-    <div class="method-path">
-    <a class="up" href="#__Methods">Up</a>
-    <pre class="get"><code class="huge"><span class="http-method">get</span> /openapi/{**}</code></pre></div>
-    <div class="method-summary"> (<span class="nickname">openapiGet</span>)</div>
-    <div class="method-notes"></div>
-
-
-
-
-
-
-
-
-    <!--Todo: process Response Object and its headers, schema, examples -->
-
-
-
-    <h3 class="field-label">Responses</h3>
-  </div> <!-- method -->
-  <hr/>
   <div class="method"><a name="redocFilenameGet"></a>
     <div class="method-path">
     <a class="up" href="#__Methods">Up</a>
@@ -1173,6 +1376,9 @@
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">400</h4>
+    
+        <a href="#ErrorResponse">ErrorResponse</a>
     <h4 class="field-label">200</h4>
     
         <a href="#McpConfigDto">McpConfigDto</a>
@@ -1290,21 +1496,38 @@
 
   <h3>Table of Contents</h3>
   <ol>
-    <li><a href="#AgentContentDto"><code>AgentContentDto</code> - org.enciyo.agentspawn.api.AgentContentDto</a></li>
-    <li><a href="#AgentDto"><code>AgentDto</code> - org.enciyo.agentspawn.api.AgentDto</a></li>
-    <li><a href="#CreateAgentRequest"><code>CreateAgentRequest</code> - org.enciyo.agentspawn.api.CreateAgentRequest</a></li>
-    <li><a href="#GithubBranchRequest"><code>GithubBranchRequest</code> - org.enciyo.agentspawn.api.GithubBranchRequest</a></li>
-    <li><a href="#GithubLogin"><code>GithubLogin</code> - org.enciyo.agentspawn.api.GithubLogin</a></li>
-    <li><a href="#GithubStatus"><code>GithubStatus</code> - org.enciyo.agentspawn.api.GithubStatus</a></li>
-    <li><a href="#McpConfigDto"><code>McpConfigDto</code> - org.enciyo.agentspawn.api.McpConfigDto</a></li>
-    <li><a href="#ResumeAgentRequest"><code>ResumeAgentRequest</code> - org.enciyo.agentspawn.api.ResumeAgentRequest</a></li>
-    <li><a href="#RunShellRequest"><code>RunShellRequest</code> - org.enciyo.agentspawn.api.RunShellRequest</a></li>
-    <li><a href="#ShellResult"><code>ShellResult</code> - org.enciyo.agentspawn.api.ShellResult</a></li>
-    <li><a href="#UpsertMcpServerRequest"><code>UpsertMcpServerRequest</code> - org.enciyo.agentspawn.api.UpsertMcpServerRequest</a></li>
+    <li><a href="#AgentContentDto"><code>AgentContentDto</code> - AgentContentDto</a></li>
+    <li><a href="#AgentDiffDto"><code>AgentDiffDto</code> - AgentDiffDto</a></li>
+    <li><a href="#AgentDto"><code>AgentDto</code> - AgentDto</a></li>
+    <li><a href="#ApproveAgentRequest"><code>ApproveAgentRequest</code> - ApproveAgentRequest</a></li>
+    <li><a href="#ContentBlock"><code>ContentBlock</code> - ContentBlock</a></li>
+    <li><a href="#CreateAgentRequest"><code>CreateAgentRequest</code> - CreateAgentRequest</a></li>
+    <li><a href="#ErrorResponse"><code>ErrorResponse</code> - ErrorResponse</a></li>
+    <li><a href="#GithubBranchRequest"><code>GithubBranchRequest</code> - GithubBranchRequest</a></li>
+    <li><a href="#GithubLogin"><code>GithubLogin</code> - GithubLogin</a></li>
+    <li><a href="#GithubStatus"><code>GithubStatus</code> - GithubStatus</a></li>
+    <li><a href="#JsonElement?"><code>JsonElement?</code> - JsonElement?</a></li>
+    <li><a href="#LoginCodeRequest"><code>LoginCodeRequest</code> - LoginCodeRequest</a></li>
+    <li><a href="#McpConfigDto"><code>McpConfigDto</code> - McpConfigDto</a></li>
+    <li><a href="#McpServerConfig"><code>McpServerConfig</code> - McpServerConfig</a></li>
+    <li><a href="#PlanEntry"><code>PlanEntry</code> - PlanEntry</a></li>
+    <li><a href="#ResumeAgentRequest"><code>ResumeAgentRequest</code> - ResumeAgentRequest</a></li>
+    <li><a href="#RunShellRequest"><code>RunShellRequest</code> - RunShellRequest</a></li>
+    <li><a href="#SessionUpdate"><code>SessionUpdate</code> - SessionUpdate</a></li>
+    <li><a href="#ShellResult"><code>ShellResult</code> - ShellResult</a></li>
+    <li><a href="#ToolCallContent"><code>ToolCallContent</code> - ToolCallContent</a></li>
+    <li><a href="#ToolCallLocation"><code>ToolCallLocation</code> - ToolCallLocation</a></li>
+    <li><a href="#UpsertMcpServerRequest"><code>UpsertMcpServerRequest</code> - UpsertMcpServerRequest</a></li>
+    <li><a href="#agent_message_chunk"><code>agent_message_chunk</code> - agent_message_chunk</a></li>
+    <li><a href="#agent_thought_chunk"><code>agent_thought_chunk</code> - agent_thought_chunk</a></li>
+    <li><a href="#plan"><code>plan</code> - plan</a></li>
+    <li><a href="#tool_call"><code>tool_call</code> - tool_call</a></li>
+    <li><a href="#tool_call_update"><code>tool_call_update</code> - tool_call_update</a></li>
+    <li><a href="#user_message_chunk"><code>user_message_chunk</code> - user_message_chunk</a></li>
   </ol>
 
   <div class="model">
-    <h3><a name="AgentContentDto"><code>AgentContentDto</code> - org.enciyo.agentspawn.api.AgentContentDto</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="AgentContentDto"><code>AgentContentDto</code> - AgentContentDto</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">chatId </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1315,7 +1538,16 @@
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="AgentDto"><code>AgentDto</code> - org.enciyo.agentspawn.api.AgentDto</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="AgentDiffDto"><code>AgentDiffDto</code> - AgentDiffDto</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">id </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">diff </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">hasChanges </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="AgentDto"><code>AgentDto</code> - AgentDto</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">id </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1330,7 +1562,24 @@
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="CreateAgentRequest"><code>CreateAgentRequest</code> - org.enciyo.agentspawn.api.CreateAgentRequest</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="ApproveAgentRequest"><code>ApproveAgentRequest</code> - ApproveAgentRequest</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">commitMessage (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">prTitle (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">prBody (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ContentBlock"><code>ContentBlock</code> - ContentBlock</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">type </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">text (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="CreateAgentRequest"><code>CreateAgentRequest</code> - CreateAgentRequest</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">prompt </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1339,10 +1588,20 @@
 <div class="param">branchName </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">provider </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">model </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">autoCommit (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="GithubBranchRequest"><code>GithubBranchRequest</code> - org.enciyo.agentspawn.api.GithubBranchRequest</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="ErrorResponse"><code>ErrorResponse</code> - ErrorResponse</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">message </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">code (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">details (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="GithubBranchRequest"><code>GithubBranchRequest</code> - GithubBranchRequest</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">repository </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1350,7 +1609,7 @@
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="GithubLogin"><code>GithubLogin</code> - org.enciyo.agentspawn.api.GithubLogin</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="GithubLogin"><code>GithubLogin</code> - GithubLogin</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">code </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1358,7 +1617,7 @@
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="GithubStatus"><code>GithubStatus</code> - org.enciyo.agentspawn.api.GithubStatus</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="GithubStatus"><code>GithubStatus</code> - GithubStatus</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">name </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1367,23 +1626,56 @@
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="McpConfigDto"><code>McpConfigDto</code> - org.enciyo.agentspawn.api.McpConfigDto</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="JsonElement?"><code>JsonElement?</code> - JsonElement?</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+          </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="LoginCodeRequest"><code>LoginCodeRequest</code> - LoginCodeRequest</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">code </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="McpConfigDto"><code>McpConfigDto</code> - McpConfigDto</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">mcpServers (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="ResumeAgentRequest"><code>ResumeAgentRequest</code> - org.enciyo.agentspawn.api.ResumeAgentRequest</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="McpServerConfig"><code>McpServerConfig</code> - McpServerConfig</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">command (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">args (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">env (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">url (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="PlanEntry"><code>PlanEntry</code> - PlanEntry</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">content </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">priority (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">status (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ResumeAgentRequest"><code>ResumeAgentRequest</code> - ResumeAgentRequest</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">prompt </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">model </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">id </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">autoCommit (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="RunShellRequest"><code>RunShellRequest</code> - org.enciyo.agentspawn.api.RunShellRequest</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="RunShellRequest"><code>RunShellRequest</code> - RunShellRequest</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">command </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1391,7 +1683,13 @@
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="ShellResult"><code>ShellResult</code> - org.enciyo.agentspawn.api.ShellResult</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="SessionUpdate"><code>SessionUpdate</code> - SessionUpdate</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+          </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ShellResult"><code>ShellResult</code> - ShellResult</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">output </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1401,7 +1699,27 @@
     </div>  <!-- field-items -->
   </div>
   <div class="model">
-    <h3><a name="UpsertMcpServerRequest"><code>UpsertMcpServerRequest</code> - org.enciyo.agentspawn.api.UpsertMcpServerRequest</a> <a class="up" href="#__Models">Up</a></h3>
+    <h3><a name="ToolCallContent"><code>ToolCallContent</code> - ToolCallContent</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">type </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">path (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">oldText (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">newText (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">terminalId (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ToolCallLocation"><code>ToolCallLocation</code> - ToolCallLocation</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">path </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">line (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="UpsertMcpServerRequest"><code>UpsertMcpServerRequest</code> - UpsertMcpServerRequest</a> <a class="up" href="#__Models">Up</a></h3>
     
     <div class="field-items">
       <div class="param">name </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
@@ -1409,6 +1727,62 @@
 <div class="param">args (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">env (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
 <div class="param">url (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="agent_message_chunk"><code>agent_message_chunk</code> - agent_message_chunk</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">content </div><div class="param-desc"><span class="param-type"><a href="#ContentBlock">ContentBlock</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="agent_thought_chunk"><code>agent_thought_chunk</code> - agent_thought_chunk</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">content </div><div class="param-desc"><span class="param-type"><a href="#ContentBlock">ContentBlock</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="plan"><code>plan</code> - plan</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">entries </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="tool_call"><code>tool_call</code> - tool_call</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">toolCallId </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">title (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">kind (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">status (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">rawInput (optional)</div><div class="param-desc"><span class="param-type"><a href="#JsonElement?">JsonElement?</a></span>  </div>
+<div class="param">rawOutput (optional)</div><div class="param-desc"><span class="param-type"><a href="#JsonElement?">JsonElement?</a></span>  </div>
+<div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">locations (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="tool_call_update"><code>tool_call_update</code> - tool_call_update</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">toolCallId </div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">title (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">kind (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">status (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">rawInput (optional)</div><div class="param-desc"><span class="param-type"><a href="#JsonElement?">JsonElement?</a></span>  </div>
+<div class="param">rawOutput (optional)</div><div class="param-desc"><span class="param-type"><a href="#JsonElement?">JsonElement?</a></span>  </div>
+<div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+<div class="param">locations (optional)</div><div class="param-desc"><span class="param-type"><a href="#"></a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="user_message_chunk"><code>user_message_chunk</code> - user_message_chunk</a> <a class="up" href="#__Models">Up</a></h3>
+    
+    <div class="field-items">
+      <div class="param">content </div><div class="param-desc"><span class="param-type"><a href="#ContentBlock">ContentBlock</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   </body>

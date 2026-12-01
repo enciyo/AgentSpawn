@@ -1,5 +1,6 @@
 package org.enciyo.agentspawn.ui.features.onboarding
 
+import org.enciyo.agentspawn.ui.design.AppPrimaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +73,7 @@ fun OnboardingRoute(
             ProvidersOnboardingScreen(
                 state = state,
                 onConnect = viewModel::onProviderToggle,
+                onSubmitLoginCode = viewModel::onSubmitLoginCode,
                 onContinue = onNavigateChat
             )
         } else Column(
@@ -111,9 +112,7 @@ fun OnboardingRoute(
                 )
             }
             if (state.isGithubConnected) {
-                Button(onClick = { showingProviders = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Continue")
-                }
+                AppPrimaryButton(text = "Continue", onClick = { showingProviders = true }, modifier = Modifier.fillMaxWidth())
             }
         }
         if (showCopiedBanner) {
@@ -130,6 +129,7 @@ fun OnboardingRoute(
 private fun ProvidersOnboardingScreen(
     state: AccountsUiState,
     onConnect: (AgentProvider) -> Unit,
+    onSubmitLoginCode: (AgentProvider, String) -> Unit,
     onContinue: () -> Unit,
 ) {
     Column(
@@ -151,14 +151,12 @@ private fun ProvidersOnboardingScreen(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        AccountProviderList(state = state, onConnect = onConnect)
+        AccountProviderList(state = state, onConnect = onConnect, onSubmitLoginCode = onSubmitLoginCode)
         if (state.errorMessage != null) {
             Text(text = state.errorMessage, color = MaterialTheme.colorScheme.error)
         }
         if (state.isLoggedIn) {
-            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-                Text("Continue")
-            }
+            AppPrimaryButton(text = "Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth())
         }
     }
 }

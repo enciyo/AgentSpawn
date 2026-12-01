@@ -28,6 +28,7 @@ import org.enciyo.agentspawn.di.appModule
 import org.enciyo.agentspawn.features.agent.agentRoute
 import org.enciyo.agentspawn.features.github.githubRoute
 import org.enciyo.agentspawn.features.mcp.mcpRoute
+import org.enciyo.agentspawn.features.process.processRoute
 import org.enciyo.agentspawn.features.shell.shellRoute
 import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -96,6 +97,7 @@ private fun Application.configureRouting(appConfig: AppConfig) {
             agentRoute()
             githubRoute()
             mcpRoute()
+            processRoute()
             swaggerUI(path = "swagger") { handle() }
             openAPI(path = "openapi") { handle() }
             route("redoc") {

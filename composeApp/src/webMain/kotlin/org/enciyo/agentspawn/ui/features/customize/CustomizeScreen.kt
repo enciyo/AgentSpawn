@@ -1,5 +1,7 @@
 package org.enciyo.agentspawn.ui.features.customize
 
+import org.enciyo.agentspawn.ui.design.AppPrimaryButton
+import org.enciyo.agentspawn.ui.design.AppPillTabs
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,11 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -65,25 +64,17 @@ fun CustomizeScreen(
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
         )
-        TabRow(
-            selectedTabIndex = state.selectedTabIndex,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                Tab(
-                    selected = state.selectedTabIndex == index,
-                    onClick = { viewModel.onTabSelected(index) },
-                    text = {
-                        Text(
-                            text = when (tab) {
-                                CustomizeTab.Mcp -> stringResource(Res.string.customize_mcp)
-                                CustomizeTab.Skills -> stringResource(Res.string.customize_skills)
-                            },
-                        )
-                    },
-                )
-            }
-        }
+        AppPillTabs(
+            tabs = tabs.map { tab ->
+                when (tab) {
+                    CustomizeTab.Mcp -> stringResource(Res.string.customize_mcp)
+                    CustomizeTab.Skills -> stringResource(Res.string.customize_skills)
+                }
+            },
+            selectedIndex = state.selectedTabIndex,
+            onSelect = viewModel::onTabSelected,
+            modifier = Modifier.align(Alignment.Start),
+        )
         Spacer(modifier = Modifier.height(24.dp))
         when (tabs[state.selectedTabIndex]) {
             CustomizeTab.Mcp -> McpJsonEditor(
@@ -128,7 +119,7 @@ private fun McpJsonEditor(
                         } else {
                             MaterialTheme.colorScheme.error
                         },
-                        shape = MaterialTheme.shapes.small,
+                        shape = MaterialTheme.shapes.medium,
                     )
                     .padding(8.dp),
                 textStyle = MaterialTheme.typography.bodySmall.copy(
@@ -147,19 +138,12 @@ private fun McpJsonEditor(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .size(20.dp),
-                    )
-                }
-                Button(
+                AppPrimaryButton(
+                    text = stringResource(Res.string.customize_mcp_save),
                     onClick = onSave,
                     enabled = state.canSave,
-                ) {
-                    Text(stringResource(Res.string.customize_mcp_save))
-                }
+                    isLoading = state.isSaving,
+                )
             }
         }
     }

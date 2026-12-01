@@ -87,7 +87,8 @@ fun SettingsScreen(viewModel: AccountsViewModel = koinViewModel()) {
             )
             AccountProviderList(
                 state = state,
-                onConnect = viewModel::onProviderToggle
+                onConnect = viewModel::onProviderToggle,
+                onSubmitLoginCode = viewModel::onSubmitLoginCode,
             )
             if (state.errorMessage != null) {
                 Text(

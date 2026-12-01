@@ -11,6 +11,7 @@ import org.enciyo.agentspawn.API_BASE_URL
 import org.enciyo.agentspawn.data.Client
 import org.enciyo.agentspawn.ui.features.chat.ChatViewModel
 import org.enciyo.agentspawn.ui.features.customize.CustomizeViewModel
+import org.enciyo.agentspawn.ui.features.processes.ProcessesViewModel
 import org.enciyo.agentspawn.ui.features.accounts.AccountsViewModel
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
@@ -22,6 +23,7 @@ val appModule = module {
     viewModelOf(::AccountsViewModel)
     viewModelOf(::ChatViewModel)
     viewModelOf(::CustomizeViewModel)
+    viewModelOf(::ProcessesViewModel)
 }
 
 

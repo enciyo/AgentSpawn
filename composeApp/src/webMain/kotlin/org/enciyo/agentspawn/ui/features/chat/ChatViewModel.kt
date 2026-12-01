@@ -56,14 +56,19 @@ class ChatViewModel(
 
     // region Data Loading
 
-    private fun loadModels(provider: AgentProvider) {
+    /**
+     * [preferred] is a chat's last model (stored lowercase). Without it the open chat's last model wins,
+     * then the current pick: the startup request can land after a chat was opened and must not reset its model.
+     */
+    private fun loadModels(provider: AgentProvider, preferred: String = "") {
         viewModelScope.launch {
             client.agentModels(provider)
                 .onRight { models ->
+                    val openChat = state.value.drawer.agents.find { it.id == state.value.drawer.selectedAgentId }
                     updateInput {
                         copy(
                             models = models,
-                            selectedModel = models.firstOrNull().orEmpty(),
+                            selectedModel = models.matching(preferred.ifBlank { openChat?.lastModel ?: selectedModel }),
                         )
                     }
                 }
@@ -169,6 +174,7 @@ class ChatViewModel(
                     copy(providerGroups = updated)
                 }
             }
+            is AgentLifecycleEvent.AgentDeleted -> removeAgentFromDrawer(event.id)
             is AgentLifecycleEvent.AgentStatusChanged -> {
                 updateDrawer {
                     val updated = providerGroups.map { group ->
@@ -182,10 +188,8 @@ class ChatViewModel(
                 }
                 if (state.value.drawer.selectedAgentId == event.id) {
                     updateMessage {
-                        copy(
-                            status = event.status,
-                            isLoading = event.status.isActive,
-                        )
+                        // A status change must not swap the chat for a loading state
+                        copy(status = event.status)
                     }
                     if (event.status == AgentStatus.AWAITING_APPROVAL) {
                         loadDiff(event.id)
@@ -353,6 +357,7 @@ class ChatViewModel(
                     val updated = copy(
                         selectedRepository = it.repository,
                         selectedBranch = it.branch,
+                        isScratch = it.repository.isBlank(),
                         isEnabled = it.status.isActive.not()
                     )
                     if (isPending && it.status.isActive.not()) {
@@ -367,8 +372,29 @@ class ChatViewModel(
             }
             .getOrNull()
 
+    fun onDeleteAgent(agent: AgentDto) {
+        viewModelScope.launch {
+            client.deleteAgent(agent.id)
+                .onRight { removeAgentFromDrawer(agent.id) }
+                .onLeft { emitError(it) }
+        }
+    }
+
+    /** Drops the chat from the sidebar; if it was open, falls back to a new chat. */
+    private fun removeAgentFromDrawer(id: String) {
+        updateDrawer {
+            copy(providerGroups = providerGroups.map { group -> group.copy(agents = group.agents.filterNot { it.id == id }) })
+        }
+        if (state.value.drawer.selectedAgentId == id) onNewAgent()
+    }
+
     fun onAgent(agent: AgentDto) {
-        if (agent.id == state.value.drawer.selectedAgentId) return
+        // Already open: only bring the chat pane back (e.g. from Processes/Settings), don't reload it
+        if (agent.id == state.value.drawer.selectedAgentId) {
+            leaveSettingsIfOpen()
+            _state.update { it.copy(mainPane = MainPane.Chat) }
+            return
+        }
         val previousProviderId = state.value.drawer.selectedProviderId
         leaveSettingsIfOpen()
         val providerId = ProviderCatalog.byId(agent.provider)?.id
@@ -379,13 +405,13 @@ class ChatViewModel(
                     selectedAgentId = agent.id,
                     selectedProviderId = providerId,
                 ),
-                input = it.input.copy(text = ""),
+                input = it.input.copy(text = "", selectedModel = it.input.models.matching(agent.lastModel)),
                 message = it.message.copy(status = agent.status, isLoading = true, messages = emptyList()),
                 mainPane = MainPane.Chat,
             )
         }
         if (providerId != previousProviderId) {
-            ProviderCatalog.byId(providerId)?.agentProvider?.let { loadModels(it) }
+            ProviderCatalog.byId(providerId)?.agentProvider?.let { loadModels(it, preferred = agent.lastModel) }
         }
         cancel(KEY_REPOS)
         cancel(KEY_BRANCHES)
@@ -445,6 +471,11 @@ class ChatViewModel(
         viewModelScope.launch {
             _event.emit(ChatEvent.NavigateToHome)
         }
+    }
+
+    fun onProcesses() {
+        leaveSettingsIfOpen()
+        _state.update { it.copy(mainPane = MainPane.Processes) }
     }
 
     fun onCustomize() {
@@ -530,8 +561,16 @@ class ChatViewModel(
 
     fun onSelectRepo(repo: String) {
         if (state.value.isChatStarted || isStatusLoading()) return
-        updateInput { copy(selectedRepository = repo) }
+        updateInput { copy(selectedRepository = repo, isScratch = false) }
         loadBranches()
+    }
+
+    fun onToggleScratch() {
+        if (state.value.isChatStarted || isStatusLoading()) return
+        val input = state.value.input
+        updateInput { copy(isScratch = !isScratch) }
+        // Leaving scratch with nothing selected: fetch repositories to pick from
+        if (input.isScratch && input.selectedRepository.isBlank()) loadRepositories()
     }
 
     fun onExpandRepo() {
@@ -652,8 +691,8 @@ class ChatViewModel(
             validate(
                 listOf(
                     input.text.isNotEmpty() to "Please enter prompt",
-                    input.selectedRepository.isNotEmpty() to "Please select repository",
-                    input.selectedBranch.isNotEmpty() to "Please enter ref",
+                    (input.isScratch || input.selectedRepository.isNotEmpty()) to "Please select repository",
+                    (input.isScratch || input.selectedBranch.isNotEmpty()) to "Please enter ref",
                 )
             ) ?: return@launch
 
@@ -667,11 +706,12 @@ class ChatViewModel(
             // targetBranch boşsa kullanıcı hiç dokunmamış → auto-generate
             val branchName = input.targetBranch.ifBlank { generateBranchName(input.text) }
 
+            // Scratch sends no repository; the server then skips clone, checkout and PR
             val req = CreateAgentRequest(
                 prompt = input.text,
-                repository = input.selectedRepository,
-                ref = input.selectedBranch,
-                branchName = branchName,
+                repository = if (input.isScratch) "" else input.selectedRepository,
+                ref = if (input.isScratch) "" else input.selectedBranch,
+                branchName = if (input.isScratch) "" else branchName,
                 provider = apiProvider.name,
                 model = input.selectedModel.lowercase(),
                 autoCommit = input.autoCommit,
@@ -681,9 +721,17 @@ class ChatViewModel(
         }
     }
 
+    /** Shows the sent prompt in the chat right away; the stream replaces it with the real transcript once live. */
     private fun postPendingMessage() {
-        updateMessage { copy(status = AgentStatus.PENDING) }
-        updateInput { copy(isEnabled = false, isPending = true) }
+        val prompt = state.value.input.text
+        updateMessage {
+            // messages are newest-first
+            copy(
+                status = AgentStatus.PENDING,
+                messages = listOf(AgentMessageDto(Role.USER, listOf(ContentPart.UserQuery(prompt)))) + messages,
+            )
+        }
+        updateInput { copy(text = "", isEnabled = false, isPending = true) }
     }
 
     private suspend fun Either<Throwable, AgentDto>.handleAgentResult() {
@@ -717,8 +765,16 @@ class ChatViewModel(
         onLeft {
             // postPendingMessage() kilitlemişti (PENDING + input disabled); hata olursa serbest bırak,
             // yoksa repo/branch alanları kalıcı olarak kapalı kalır.
-            updateMessage { copy(status = AgentStatus.COMPLETED, isLoading = false) }
-            updateInput { copy(isEnabled = true, isPending = false) }
+            // Take the optimistic prompt back out of the chat and return it to the input
+            val pending = (state.value.message.messages.firstOrNull()?.parts?.singleOrNull() as? ContentPart.UserQuery)?.query
+            updateMessage {
+                copy(
+                    status = AgentStatus.COMPLETED,
+                    isLoading = false,
+                    messages = if (pending != null) messages.drop(1) else messages,
+                )
+            }
+            updateInput { copy(text = pending ?: text, isEnabled = true, isPending = false) }
             emitError(it)
         }
     }
@@ -795,3 +851,7 @@ class ChatViewModel(
         }
     }
 }
+
+/** Requests send the model lowercased, so a chat's stored model is matched back case-insensitively. */
+private fun List<String>.matching(model: String): String =
+    firstOrNull { it.equals(model, ignoreCase = true) } ?: firstOrNull().orEmpty()

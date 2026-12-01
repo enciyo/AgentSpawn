@@ -29,11 +29,15 @@ class CursorCli(
 
     companion object {
         const val PATH = "~/.cursor"
+        private const val LOGIN_URL_WAIT_SECONDS = 8L
     }
 
+    // `agent login` waits for browser auth. Without a browser (Docker) it only prints the login URL,
+    // so return after a short wait with that output; the process keeps running in the background.
     override suspend fun login(): Either<AppError, ShellResult> =
         run(
-            Commands.Login
+            Commands.Login,
+            timeout = LOGIN_URL_WAIT_SECONDS,
         )
 
     override suspend fun logout(): Either<AppError, ShellResult> =

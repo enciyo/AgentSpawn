@@ -1,5 +1,7 @@
 package org.enciyo.agentspawn.ui.features.chat
 
+import org.enciyo.agentspawn.ui.design.AppPrimaryButton
+import org.enciyo.agentspawn.ui.design.AppSecondaryButton
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -10,9 +12,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,15 +30,18 @@ import org.enciyo.agentspawn.ui.design.DrawerTokens
 import org.enciyo.agentspawn.ui.features.components.DisplayScreen
 import org.enciyo.agentspawn.ui.features.customize.CustomizeScreen
 import org.enciyo.agentspawn.ui.features.accounts.SettingsScreen
+import org.enciyo.agentspawn.ui.features.processes.ProcessesScreen
 import androidx.lifecycle.compose.LifecycleStartEffect
 import org.koin.compose.viewmodel.koinViewModel
 
 
 data class DrawerActions(
     val onAgent: (AgentDto) -> Unit,
+    val onDeleteAgent: (AgentDto) -> Unit,
     val onHome: () -> Unit,
     val onCustomize: () -> Unit,
     val onSettings: () -> Unit,
+    val onProcesses: () -> Unit,
     val onNewAgent: () -> Unit,
     val onSelectProvider: (String) -> Unit,
     val onToggleGrouping: () -> Unit,
@@ -74,9 +78,11 @@ fun ChatRoute(
     val drawerActions = remember(viewModel) {
         DrawerActions(
             onAgent = viewModel::onAgent,
+            onDeleteAgent = viewModel::onDeleteAgent,
             onHome = viewModel::onHome,
             onCustomize = viewModel::onCustomize,
             onSettings = viewModel::onSettings,
+            onProcesses = viewModel::onProcesses,
             onNewAgent = viewModel::onNewAgent,
             onSelectProvider = viewModel::onSelectProvider,
             onToggleGrouping = viewModel::onToggleGrouping,
@@ -91,6 +97,7 @@ fun ChatRoute(
     val statusLineActions = remember(viewModel) {
         StatusLineActions(
             onSelectRepo = viewModel::onSelectRepo,
+            onToggleScratch = viewModel::onToggleScratch,
             onSearchRepo = viewModel::onSearchRepo,
             onExpandRepo = viewModel::onExpandRepo,
             onSelectBranch = viewModel::onSelectBranch,
@@ -120,7 +127,7 @@ fun ChatRoute(
 @Composable
 internal fun Modifier.border(
     shape: Shape = MaterialTheme.shapes.medium,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(0.3f),
+    backgroundColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant
 ) = this
     .clip(shape = shape)
@@ -172,11 +179,13 @@ fun ChatScreen(
                     MainPane.Chat -> BiasAlignment(0f, alignmentBias)
                     MainPane.Customize -> Alignment.TopCenter
                     MainPane.Settings -> Alignment.TopCenter
+                    MainPane.Processes -> Alignment.TopCenter
                 },
             ) {
                 when (state.mainPane) {
                     MainPane.Customize -> CustomizeScreen()
                     MainPane.Settings -> SettingsScreen()
+                    MainPane.Processes -> ProcessesScreen()
                     MainPane.Chat -> {
                         Column(
                             modifier = Modifier.widthIn(min = 200.dp, max = 720.dp),
@@ -191,10 +200,24 @@ fun ChatScreen(
                                     onReject = onReject,
                                 )
                             }
-                            Column(modifier = Modifier.border()) {
-                                AnimatedVisibility(visible = state.message.status.isActive) {
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                }
+                            ContextSelector(
+                                state = state.input,
+                                actions = statusLineActions,
+                                selectedProvider = state.drawer.selectedProvider.displayName,
+                                providers = state.drawer.selectableProviderNames,
+                                isChatStarted = state.isChatStarted,
+                                isLoading = state.message.isLoading ||
+                                    state.message.status.isActive ||
+                                    state.input.isPending ||
+                                    !state.input.isEnabled,
+                                modifier = Modifier.align(Alignment.Start).padding(bottom = 6.dp),
+                            )
+                            Column(
+                                modifier = Modifier.border(
+                                    shape = RoundedCornerShape(16.dp),
+                                    backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
+                                ).padding(bottom = 6.dp)
+                            ) {
                                 InputScreen(
                                     state = state.input,
                                     actions = inputActions,
@@ -218,39 +241,17 @@ fun ChatScreen(
             }
         }
 
-        Column(
-            modifier = Modifier.fillMaxHeight().border()
+        Sidebar(
+            isExpanded = isExpanded,
+            onToggle = { isExpanded = !isExpanded },
         ) {
-            Box(
-                modifier = Modifier
-                    .padding(8.dp)
-                    .widthIn(
-                        min = DrawerTokens.MinWidth,
-                        max = DrawerTokens.Width
-                    )
-            ) {
-                Icon(
-                    contentDescription = "",
-                    imageVector = Icons.Default.Menu,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .clickable { isExpanded = !isExpanded }
-                )
-            }
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = slideInHorizontally() + fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-                exit = slideOutHorizontally() + fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
-            ) {
-                Surface(modifier = Modifier.fillMaxHeight()) {
-                    DrawerContent(
-                        state = state.drawer,
-                        actions = drawerActions,
-                        isCustomizeSelected = state.mainPane == MainPane.Customize,
-                        isSettingsSelected = state.mainPane == MainPane.Settings,
-                    )
-                }
-            }
+            DrawerContent(
+                state = state.drawer,
+                actions = drawerActions,
+                isCustomizeSelected = state.mainPane == MainPane.Customize,
+                isSettingsSelected = state.mainPane == MainPane.Settings,
+                isProcessesSelected = state.mainPane == MainPane.Processes,
+            )
         }
     }
 }
@@ -269,8 +270,7 @@ private fun ApprovalCard(
             .padding(bottom = 8.dp)
             .border(
                 shape = MaterialTheme.shapes.medium,
-                backgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f),
-                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
             )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -283,36 +283,26 @@ private fun ApprovalCard(
             Text(
                 text = "Changes ready for review (Auto-PR is off)",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                AppSecondaryButton(
+                    text = if (state.isDiffExpanded) "Hide Diff" else "Review Diff",
                     onClick = onToggleDiff,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Text(if (state.isDiffExpanded) "Hide Diff" else "Review Diff")
-                }
-                OutlinedButton(
+                )
+                AppSecondaryButton(
+                    text = "Reject",
                     onClick = onReject,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Text("Reject")
-                }
-                Button(
+                    contentColor = MaterialTheme.colorScheme.error,
+                )
+                AppPrimaryButton(
+                    text = "Approve & PR",
                     onClick = onApprove,
-                    enabled = !state.isApproving,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    if (state.isApproving) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Approve & PR")
-                    }
-                }
+                    isLoading = state.isApproving,
+                )
             }
         }
-        AnimatedVisibility(visible = state.isDiffExpanded) {
+        AnimatedVisibility(visible = state.isDiffExpanded, enter = FastExpand, exit = FastCollapse) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

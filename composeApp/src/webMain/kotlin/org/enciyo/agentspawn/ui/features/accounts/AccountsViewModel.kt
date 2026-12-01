@@ -27,6 +27,10 @@ data class AccountsUiState(
 data class ProviderState(
     val isLoading: Boolean = true,
     val loggedMail: String? = null,
+    /** Set while a CLI login waits for browser auth (e.g. Docker, where the CLI can't open a browser). */
+    val loginUrl: String? = null,
+    /** True when the login page shows a code that must be pasted back (Claude without a local browser). */
+    val acceptsLoginCode: Boolean = false,
 ) {
     val isLoggedIn: Boolean get() = !loggedMail.isNullOrEmpty()
 }
@@ -38,6 +42,9 @@ data class GithubState(
     val isLoading: Boolean = false,
     val connected: Boolean = false,
 )
+
+private val LOGIN_URL_REGEX = Regex("""https://\S+""")
+private val PROVIDERS_WITH_LOGIN_CODE = setOf(AgentProvider.Claude)
 
 sealed interface AccountsEvent {
     data class OpenLoginUrl(val url: String) : AccountsEvent
@@ -63,7 +70,14 @@ class AccountsViewModel(
     }
 
     fun onProviderToggle(provider: AgentProvider) {
-        if (state.value.provider(provider).isLoggedIn) logoutAgent(provider) else loginAgent(provider)
+        val providerState = state.value.provider(provider)
+        // Opened from the click so the browser doesn't block it as a popup
+        val loginUrl = providerState.loginUrl
+        when {
+            loginUrl != null -> viewModelScope.launch { _events.emit(AccountsEvent.OpenLoginUrl(loginUrl)) }
+            providerState.isLoggedIn -> logoutAgent(provider)
+            else -> loginAgent(provider)
+        }
     }
 
     fun onNavigateToChatClick() {
@@ -74,10 +88,10 @@ class AccountsViewModel(
         execute(
             call = { client.statusAgent(provider) },
             onSuccess = { result ->
-                updateProvider(provider) { copy(loggedMail = result.output, isLoading = false) }
+                updateProvider(provider) { copy(loggedMail = result.output, isLoading = false, loginUrl = null, acceptsLoginCode = false) }
             },
             // Not being logged in isn't an error; it's just shown as not connected
-            onError = { updateProvider(provider) { copy(loggedMail = null, isLoading = false) } },
+            onError = { updateProvider(provider) { copy(loggedMail = null, isLoading = false, loginUrl = null, acceptsLoginCode = false) } },
         )
     }
 
@@ -86,13 +100,41 @@ class AccountsViewModel(
         _state.update { it.copy(errorMessage = null) }
         execute(
             call = { client.loginAgent(provider) },
-            onSuccess = {
+            onSuccess = { result ->
+                // If the CLI printed a login URL, the user must open it; the poll below catches the finished login
+                val loginUrl = LOGIN_URL_REGEX.find(result.output)?.value
+                if (loginUrl != null) {
+                    updateProvider(provider) {
+                        copy(
+                            loginUrl = loginUrl,
+                            acceptsLoginCode = provider in PROVIDERS_WITH_LOGIN_CODE,
+                            isLoading = false,
+                        )
+                    }
+                }
                 agentPollJobs[provider]?.cancel()
                 pollUntil(timeoutMessage = "${provider.name} login timed out.") {
                     client.statusAgent(provider).getOrNull()?.output.orEmpty().isNotEmpty()
                 }
                     .also { agentPollJobs[provider] = it }
                     .invokeOnCompletion { fetchStatus(provider) }
+            },
+            onError = { e ->
+                updateProvider(provider) { copy(isLoading = false) }
+                _state.update { it.copy(errorMessage = e.message) }
+            },
+        )
+    }
+
+    fun onSubmitLoginCode(provider: AgentProvider, code: String) {
+        if (code.isBlank()) return
+        updateProvider(provider) { copy(isLoading = true) }
+        _state.update { it.copy(errorMessage = null) }
+        execute(
+            call = { client.submitLoginCode(provider, code) },
+            onSuccess = {
+                agentPollJobs.remove(provider)?.cancel()
+                fetchStatus(provider)
             },
             onError = { e ->
                 updateProvider(provider) { copy(isLoading = false) }

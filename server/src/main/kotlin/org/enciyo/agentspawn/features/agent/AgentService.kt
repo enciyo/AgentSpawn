@@ -24,6 +24,7 @@ import org.enciyo.agentspawn.api.CreateAgentRequest
 import org.enciyo.agentspawn.api.ResumeAgentRequest
 import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.api.acp.SessionUpdate
+import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.Folders
 import org.enciyo.agentspawn.cli.Prompt
 import org.enciyo.agentspawn.cli.agent.AgentCli
@@ -43,6 +44,7 @@ class AgentService(
     private val agentRepository: AgentRepository,
     private val githubService: GithubService,
     private val streamHub: AgentStreamHub,
+    private val fileCli: FileCli,
 ) : AgentProviderFactory by providerFactory, CoroutineScope by scope {
 
     // Each one starts a CLI/ACP process; cached for a while since the frontend asks often
@@ -51,34 +53,16 @@ class AgentService(
     private val historyCache = TtlCache<String, List<SessionUpdate>>(1.hours)
     private val activeJobs = ConcurrentHashMap<String, Job>()
 
-    init {
-        sync()
-    }
-
-    /** Removes agents whose session was deleted on the provider from the DB; each provider is compared against its own session list. */
-    fun sync() {
-        launch {
-            agentRepository.allAgents()
-                .filterNot { it.status.isActive }
-                .groupBy { it.provider }
-                .forEach { (provider, agents) ->
-                    val cli = runCatching { provider.provide() }.getOrNull() ?: return@forEach
-                    // list failed or empty → don't wipe
-                    val sessions = cli.listChats().getOrElse { return@forEach }
-                    if (sessions.isEmpty()) return@forEach
-                    val toRemove = agents.filterNot { it.sessionKey in sessions }
-                    if (toRemove.isNotEmpty()) {
-                        agentRepository.removeAgens(toRemove.map { it.id })
-                    }
-                }
-        }
-    }
-
+    /**
+     * Deletes the Cursor sessions and their chats. Chats are never removed just because their session
+     * files are missing: a container rebuild used to wipe those files and silently delete every chat on startup.
+     */
     fun clear() {
         launch {
-            val cursor = AgentProvider.Cursor.name.provide()
-            cursor.clear()
-            sync()
+            AgentProvider.Cursor.name.provide().clear()
+            val cursorChats = agentRepository.allAgents()
+                .filter { it.provider == AgentProvider.Cursor.name && !it.status.isActive }
+            if (cursorChats.isNotEmpty()) agentRepository.removeAgens(cursorChats.map { it.id })
         }
     }
 
@@ -111,7 +95,8 @@ class AgentService(
 
     suspend fun create(request: CreateAgentRequest): Either<AppError, AgentDto> = either {
         val agent = Agent(
-            name = request.branchName,
+            // Scratch chats have no branch; name them after the prompt (column is varchar(50))
+            name = request.branchName.ifBlank { request.prompt.trim().take(50) },
             chatId = UUID.randomUUID().toString(),
             text = request.prompt.trim(),
             repository = request.repository,
@@ -130,8 +115,9 @@ class AgentService(
     }
 
     private suspend fun provision(chatId: String, request: CreateAgentRequest) = either {
-        // Cloning
-        githubService.clone(id = chatId, repoUrl = request.repository).bind()
+        val isScratch = request.repository.isBlank()
+        if (isScratch) githubService.initScratch(id = chatId).bind()
+        else githubService.clone(id = chatId, repoUrl = request.repository).bind()
         val provider = request.provider.provide()
         val hasChanges = executeAgentCoding(
             provider = provider,
@@ -141,8 +127,10 @@ class AgentService(
             branchName = request.branchName,
             ref = request.ref,
             model = request.model,
+            isScratch = isScratch,
         ).bind()
-        if (!hasChanges) return@either AgentStatus.COMPLETED
+        // Scratch work stays local: nothing to push or open a PR for
+        if (!hasChanges || isScratch) return@either AgentStatus.COMPLETED
         if (!request.autoCommit) {
             return@either AgentStatus.AWAITING_APPROVAL
         }
@@ -164,8 +152,9 @@ class AgentService(
         branchName: String,
         ref: String,
         model: String,
+        isScratch: Boolean,
     ) = either {
-        githubService.checkout(id = chatId, branch = branchName, ref = ref).bind()
+        if (!isScratch) githubService.checkout(id = chatId, branch = branchName, ref = ref).bind()
         runAgent(provider, chatId, sessionId, prompt, model).bind()
         githubService.hasChangelist(chatId).bind()
     }
@@ -200,6 +189,9 @@ class AgentService(
         val agent = agentRepository.agentById(request.id) ?: raise(AppError.NotFound("Agent not found: ${request.id}"))
         if (agent.status.isActive) raise(AppError.Conflict("Agent is already running: ${request.id}"))
         val provider = agent.provider.provide()
+        val model = request.model.ifEmpty { agent.lastModel }
+        // The chat reopens with the model it last ran on
+        if (model != agent.lastModel) agentRepository.updateLastModel(agent.id, model)
         launchRun(agent.id) {
             val hasChanges = executeAgentCoding(
                 provider = provider,
@@ -208,9 +200,10 @@ class AgentService(
                 prompt = request.prompt,
                 branchName = agent.branchName,
                 ref = agent.ref,
-                model = request.model.ifEmpty { agent.lastModel },
+                model = model,
+                isScratch = agent.isScratch,
             ).bind()
-            if (!hasChanges) return@launchRun Either.Right(AgentStatus.COMPLETED)
+            if (!hasChanges || agent.isScratch) return@launchRun Either.Right(AgentStatus.COMPLETED)
             if (!request.autoCommit) {
                 return@launchRun Either.Right(AgentStatus.AWAITING_APPROVAL)
             }
@@ -223,7 +216,7 @@ class AgentService(
             ).bind()
             Either.Right(AgentStatus.COMPLETED)
         }
-        agent.copy(status = AgentStatus.RUNNING)
+        agent.copy(status = AgentStatus.RUNNING, lastModel = model)
     }
 
     suspend fun diff(chatId: String): Either<AppError, AgentDiffDto> = either {
@@ -239,6 +232,7 @@ class AgentService(
 
     suspend fun approve(chatId: String, request: ApproveAgentRequest): Either<AppError, AgentDto> = either {
         val agent = agentRepository.agentById(chatId) ?: raise(AppError.NotFound("Agent not found: $chatId"))
+        if (agent.isScratch) raise(AppError.Conflict("Scratch agent has no repository to push: $chatId"))
         if (agent.status != AgentStatus.AWAITING_APPROVAL) {
             raise(AppError.Conflict("Agent is not awaiting approval: $chatId (current status: ${agent.status})"))
         }
@@ -264,6 +258,20 @@ class AgentService(
         streamHub.subscribe(id)?.let { return@either it }
         val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
         flowOf(AgentStreamEvent.Done(agent.status))
+    }
+
+    /** Removes the chat and its local workspace. A running chat must be stopped first. */
+    suspend fun delete(id: String): Either<AppError, Unit> = either {
+        val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
+        if (agent.status.isActive) raise(AppError.Conflict("Stop the agent before deleting it: $id"))
+        agentRepository.removeAgens(listOf(agent.id))
+        historyCache.invalidate(agent.id)
+        // The id becomes part of an `rm -rf` path, so only a plain chat id is accepted
+        if (agent.id.matches(CHAT_ID_PATTERN)) {
+            fileCli.delete(Folders.getProjectFolder(agent.id))
+                .onLeft { println("[Agent] workspace not removed for ${agent.id}: ${it.message}") }
+        }
+        streamHub.emitLifecycle(AgentLifecycleEvent.AgentDeleted(agent.id))
     }
 
     suspend fun cancel(id: String): Either<AppError, Unit> = either {
@@ -349,7 +357,12 @@ class AgentService(
         }
     }
 
+    // A login can return while it still waits for the browser (exitCode == null); only a finished one changes auth
     suspend fun login(provider: String) = provider.provide().login()
+        .also { statusCache.invalidate(provider) }
+        .onRight { if (it.exitCode == 0) streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
+
+    suspend fun submitLoginCode(provider: String, code: String) = provider.provide().submitLoginCode(code)
         .also { statusCache.invalidate(provider) }
         .onRight { streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
 
@@ -366,6 +379,7 @@ class AgentService(
     private companion object {
         // One-off questions such as commit messages / PR text; if the agent can't match the model it uses its own default
         const val ONE_OFF_MODEL = "auto"
+        val CHAT_ID_PATTERN = Regex("[A-Za-z0-9-]+")
     }
 }
 

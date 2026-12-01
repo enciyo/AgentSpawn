@@ -18,6 +18,7 @@ import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.cli.Cli
 import org.enciyo.agentspawn.cli.Command
 import org.enciyo.agentspawn.cli.FileCli
+import org.enciyo.agentspawn.cli.InteractiveLogin
 import org.enciyo.agentspawn.cli.Folders
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.acp.AcpAgent
@@ -48,6 +49,8 @@ class ClaudeCli(
 
     companion object {
         const val ACP_COMMAND = "npx -y @agentclientprotocol/claude-agent-acp@0.93.0"
+        private const val LOGIN_URL_WAIT_SECONDS = 8L
+        private const val LOGIN_CODE_WAIT_SECONDS = 30L
 
         private val HOME = System.getProperty("user.home")
         private val PATH = "$HOME/.claude/projects"
@@ -60,11 +63,14 @@ class ClaudeCli(
         private val AGENTSPAWN_SESSIONS = "$PATH/${projectKey(Folders.ROOT_PROJECTS)}-*"
     }
 
+    // Without a browser (Docker) `claude auth login` prints an OAuth URL and waits for the code from that page
+    private val interactiveLogin = InteractiveLogin("claude auth login")
+
     override suspend fun login(): Either<AppError, ShellResult> =
-        run(
-            Commands.Auth,
-            Commands.Login,
-        )
+        interactiveLogin.start(waitSeconds = LOGIN_URL_WAIT_SECONDS)
+
+    override suspend fun submitLoginCode(code: String): Either<AppError, ShellResult> =
+        interactiveLogin.submitCode(code, waitSeconds = LOGIN_CODE_WAIT_SECONDS)
 
     override suspend fun logout(): Either<AppError, ShellResult> =
         run(

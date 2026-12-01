@@ -20,7 +20,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import org.enciyo.agentspawn.api.acp.SessionUpdate
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 class AcpException(message: String) : Exception(message)
@@ -122,15 +124,26 @@ class AcpConnection private constructor(
 
     private fun stderr() = synchronized(stderrTail) { stderrTail.joinToString("\n") }
 
+    /**
+     * Stops the whole process tree, not just the `sh -c` wrapper: the agent runs as its child (with node and
+     * language servers under it) and would otherwise be orphaned and keep running after every request.
+     */
     override fun close() {
         runCatching { writer.close() }
-        process.destroy()
-        if (process.isAlive) process.destroyForcibly()
+        // Snapshot first: once the wrapper dies its children are re-parented and no longer its descendants
+        val tree = process.descendants().toList() + process.toHandle()
+        tree.forEach { it.destroy() }
+        // Give them a moment to exit cleanly, then force whatever is left
+        CompletableFuture.runAsync(
+            { tree.filter { it.isAlive }.forEach { it.destroyForcibly() } },
+            CompletableFuture.delayedExecutor(FORCE_KILL_DELAY_SECONDS, TimeUnit.SECONDS),
+        )
         scope.cancel()
     }
 
     companion object {
         private const val STDERR_TAIL = 20
+        private const val FORCE_KILL_DELAY_SECONDS = 2L
         private val PERMISSION_PREFERENCE = listOf("allow_always", "allow_once")
 
         val json = Json {

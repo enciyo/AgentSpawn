@@ -35,11 +35,12 @@ sealed class ContentPart {
 
     @Serializable
     @SerialName("tool_call")
-    data class ToolCall(val name: String, val args: String) : ContentPart()
-
-    @Serializable
-    @SerialName("tool_result")
-    data class ToolResult(val toolName: String, val result: String) : ContentPart()
+    data class ToolCall(
+        val name: String,
+        val args: String,
+        /** Tool output; null while the tool is still running. */
+        val result: String? = null,
+    ) : ContentPart()
 
     @Serializable
     @SerialName("user_query")

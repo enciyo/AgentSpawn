@@ -12,6 +12,7 @@ out/
 # Kotlin
 *.class
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.war
 *.log
 
@@ -44,6 +45,8 @@ yarn-error.log*
 # Cursor / IDE / AI tools
 .cursor/
 .serena/
+.claude/
+docs
 agent-transcripts/
 .cursorignore
 
@@ -54,3 +57,4 @@ docs/.swagger-codegen/
 *.swp
 *.swo
 *~
+

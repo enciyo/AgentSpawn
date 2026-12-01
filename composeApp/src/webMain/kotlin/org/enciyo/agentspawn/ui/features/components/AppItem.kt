@@ -60,6 +60,8 @@ fun AppItem(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.small,
     onClick: (() -> Unit)? = null,
+    /** Shown at the end of the row, e.g. a hover action. */
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -67,12 +69,12 @@ fun AppItem(
             .padding(horizontal = 4.dp)
             .background(
                 color = if (state.isSelected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surface,
+                else Color.Transparent,
                 shape = shape,
             )
             .clip(shape = shape)
             .clickable(enabled = onClick != null, onClick = onClick ?: {})
-            .padding(vertical = 8.dp, horizontal = 8.dp),
+            .padding(vertical = 7.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (state.hasLeading) Arrangement.spacedBy(8.dp) else Arrangement.Center,
     ) {
@@ -82,7 +84,10 @@ fun AppItem(
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // With a trailing action the title shrinks first, so the action stays visible
+            modifier = if (trailing != null) Modifier.weight(1f) else Modifier,
         )
+        trailing?.invoke(this)
     }
 }
 

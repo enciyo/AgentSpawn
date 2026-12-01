@@ -9,6 +9,7 @@ enum class MainPane {
     Chat,
     Customize,
     Settings,
+    Processes,
 }
 
 data class ChatUiState(
@@ -70,6 +71,8 @@ data class InputState(
     val searchBranch: String = "",
     val isBranchLoading: Boolean = true,
     val targetBranch: String = "",
+    /** "Start from scratch": no repository, the agent works in an empty local workspace. */
+    val isScratch: Boolean = true,
     val autoCommit: Boolean = true,
     val isEnabled: Boolean = true,
     val isPending: Boolean = false,
@@ -80,14 +83,6 @@ data class InputState(
     val filteredModels: List<String>
         get() = if (searchModel.isBlank()) models else
             models.filter { it.contains(searchModel, ignoreCase = true) }
-
-    /** Repo yoksa gizle; selected veya liste varsa göster. */
-    val isVisibleRepositorySelection
-        get() = selectedRepository.isNotBlank() || repositories.isNotEmpty()
-
-    /** Branch yoksa gizle; selected veya liste varsa göster. */
-    val isVisibleBranchSelection
-        get() = selectedBranch.isNotBlank() || branches.isNotEmpty()
 
     /**
      * Chat öncesi: branch listesi veya değer varsa göster (set edilmeli).
