@@ -54,6 +54,62 @@ class AuthServiceTest {
     }
 
     @Test
+    fun `five failed logins lock the name for 30 seconds`() = runBlocking {
+        service.createUser(CreateUserRequest("ayse", "pw"))
+        repeat(5) { service.login(LoginRequest("ayse", "nope")) }
+
+        // Locked: even the right password is refused until the lock ends
+        assertIs<AppError.Unauthorized>(service.login(LoginRequest("ayse", "pw")).leftOrNull())
+        fixture.now += 30_000
+        assertTrue(service.login(LoginRequest("ayse", "pw")).isRight())
+    }
+
+    @Test
+    fun `each further failure doubles the lock up to 15 minutes`() = runBlocking {
+        service.createUser(CreateUserRequest("ayse", "pw"))
+        repeat(5) { service.login(LoginRequest("ayse", "nope")) }
+        fixture.now += 30_000
+
+        for (lockMs in listOf(60_000L, 120_000L, 240_000L, 480_000L, 900_000L, 900_000L)) {
+            service.login(LoginRequest("ayse", "nope"))
+            fixture.now += lockMs - 1
+            assertIs<AppError.Unauthorized>(service.login(LoginRequest("ayse", "pw")).leftOrNull(), "lock of $lockMs ms")
+            fixture.now += 1
+        }
+        assertTrue(service.login(LoginRequest("ayse", "pw")).isRight())
+    }
+
+    @Test
+    fun `a locked name answers like a wrong password, whether or not the user exists`() = runBlocking {
+        service.createUser(CreateUserRequest("ayse", "pw"))
+        val wrongPassword = service.login(LoginRequest("ayse", "nope"))
+        repeat(4) { service.login(LoginRequest("ayse", "nope")) }
+        repeat(5) { service.login(LoginRequest("mehmet", "nope")) }
+
+        assertEquals(wrongPassword, service.login(LoginRequest("ayse", "pw")))
+        assertEquals(wrongPassword, service.login(LoginRequest("mehmet", "pw")))
+        assertTrue(sessions.stored.isEmpty())
+    }
+
+    @Test
+    fun `a successful login clears the failures`() = runBlocking {
+        service.createUser(CreateUserRequest("ayse", "pw"))
+        repeat(4) { service.login(LoginRequest("ayse", "nope")) }
+        assertTrue(service.login(LoginRequest("ayse", "pw")).isRight())
+
+        repeat(4) { service.login(LoginRequest("ayse", "nope")) }
+        assertTrue(service.login(LoginRequest("ayse", "pw")).isRight())
+    }
+
+    @Test
+    fun `failures for one name do not lock another`() = runBlocking {
+        service.createUser(CreateUserRequest("bora", "pw"))
+        repeat(5) { service.login(LoginRequest("ayse", "nope")) }
+
+        assertTrue(service.login(LoginRequest("bora", "pw")).isRight())
+    }
+
+    @Test
     fun `token expires after 30 days`() = runBlocking {
         service.createUser(CreateUserRequest("ayse", "pw"))
         val token = service.login(LoginRequest("ayse", "pw")).getOrNull()!!.token

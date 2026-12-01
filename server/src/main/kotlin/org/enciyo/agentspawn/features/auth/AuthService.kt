@@ -26,11 +26,16 @@ class AuthService(
     private val logins: PendingLogins,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private val throttle = LoginThrottle(clock)
+
     suspend fun login(request: LoginRequest): Either<AppError, LoginResponse> = either {
+        // Agents can reach the API too; a locked name gets the wrong-password answer, whether or not it exists
+        ensure(throttle.tryAttempt(request.username)) { INVALID_LOGIN }
         val user = users.byUsername(request.username)
         // Unknown users still pay for one hash check, so response time does not reveal which usernames exist
         val passwordMatches = PasswordHasher.verify(request.password, user?.passwordHash ?: dummyHash)
         if (user == null || !passwordMatches) raise(INVALID_LOGIN)
+        throttle.reset(request.username)
 
         val token = newToken()
         sessions.create(user.id, sha256Hex(token), expiresAt = clock() + SESSION_TTL_MS)
