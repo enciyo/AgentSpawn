@@ -1,5 +1,7 @@
 package org.enciyo.agentspawn.ui.features.accounts
 
+import agentspawn.composeapp.generated.resources.Res
+import agentspawn.composeapp.generated.resources.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
 import org.enciyo.agentspawn.ui.features.components.ToastBanner
 import org.enciyo.agentspawn.ui.features.components.ToastType
 import org.koin.compose.viewmodel.koinViewModel
@@ -69,7 +72,7 @@ fun SettingsScreen(viewModel: AccountsViewModel = koinViewModel()) {
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Text(
-                text = "Settings",
+                text = stringResource(Res.string.settings),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )

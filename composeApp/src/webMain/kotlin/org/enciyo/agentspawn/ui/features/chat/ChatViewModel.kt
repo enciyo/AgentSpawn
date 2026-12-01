@@ -265,7 +265,9 @@ class ChatViewModel(
                         agents = agentsForProvider,
                     )
                 }
-                val selectedStillValid = groups.any { it.provider.id == state.value.drawer.selectedProviderId }
+                val selectedStillValid = groups.any {
+                    it.provider.id == state.value.drawer.selectedProviderId && it.isLoggedIn
+                }
                 updateDrawer {
                     copy(
                         providerGroups = groups,
@@ -457,11 +459,13 @@ class ChatViewModel(
     /**
      * Logins may change inside Settings, so the cached login set is dropped
      * and provider groups are re-fetched when the user leaves that pane.
+     * The GitHub account may also change there, so repositories are reloaded.
      */
     private fun leaveSettingsIfOpen() {
         if (state.value.mainPane != MainPane.Settings) return
         loggedInIds = null
-        viewModelScope.launch { refreshProviderGroups() }
+        relaunch(KEY_PROVIDER_GROUPS) { refreshProviderGroups() }
+        loadRepositories()
     }
 
     fun onToggleGrouping() {
@@ -765,6 +769,7 @@ class ChatViewModel(
         private const val KEY_BRANCHES = "branches"
         private const val KEY_LIFECYCLE = "lifecycle"
         private const val KEY_AGENT = "agent"
+        private const val KEY_PROVIDER_GROUPS = "provider_groups"
         private const val RECONNECT_DELAY_MS = 5_000L
         private const val SEARCH_DEBOUNCE_MS = 400L
 
