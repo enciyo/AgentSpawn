@@ -23,8 +23,7 @@ object AgentTable : IntIdTable("agent") {
     /** Epoch millis when the PR was last opened or updated; the worktree is removed 7 days later. */
     val prOpenedAt = long("prOpenedAt").nullable()
 
-    /** Owner of the chat; nullable until existing agents are assigned to the admin user. */
+    /** Owner of the chat. */
     val userId = integer("userId")
         .references(UserTable.id, onDelete = ReferenceOption.CASCADE)
-        .nullable()
 }

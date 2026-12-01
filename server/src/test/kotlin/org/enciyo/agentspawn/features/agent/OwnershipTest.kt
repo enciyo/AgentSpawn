@@ -85,7 +85,6 @@ class OwnershipTest {
         sessions = SessionRepositoryImpl(),
         contexts = contexts,
         provisioner = RecordingProvisioner(),
-        agents = agents,
         logins = RecordingLogins(),
     )
 

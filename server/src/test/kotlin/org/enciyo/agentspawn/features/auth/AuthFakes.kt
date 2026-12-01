@@ -2,10 +2,6 @@ package org.enciyo.agentspawn.features.auth
 
 import arrow.core.Either
 import org.enciyo.agentspawn.AppError
-import org.enciyo.agentspawn.api.AgentDto
-import org.enciyo.agentspawn.api.AgentStatus
-import org.enciyo.agentspawn.features.agent.AgentRepository
-import org.enciyo.agentspawn.features.agent.model.Agent
 import java.sql.SQLException
 
 /** In-memory fakes for the dependencies of [AuthService], shared by the service and route tests. */
@@ -76,26 +72,6 @@ internal class RecordingLogins(val calls: MutableList<String> = mutableListOf())
     }
 }
 
-/** Only [assignOrphansTo] is used by AuthService. */
-internal class FakeAgents : AgentRepository {
-    val orphanOwners = mutableListOf<Int>()
-
-    override suspend fun assignOrphansTo(userId: Int) {
-        orphanOwners += userId
-    }
-
-    override suspend fun allAgents(userId: Int): List<AgentDto> = unused()
-    override suspend fun agentById(id: String, userId: Int): AgentDto? = unused()
-    override suspend fun addAgent(agent: Agent): AgentDto = unused()
-    override suspend fun removeAgens(ids: List<String>, userId: Int) = unused()
-    override suspend fun updateStatus(chatId: String, userId: Int, status: AgentStatus): AgentDto = unused()
-    override suspend fun updateSessionId(chatId: String, userId: Int, sessionId: String) = unused()
-    override suspend fun updateLastModel(chatId: String, userId: Int, model: String) = unused()
-    override suspend fun updatePrOpenedAt(chatId: String, userId: Int, epochMillis: Long) = unused()
-    override suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto> = unused()
-
-    private fun unused(): Nothing = error("Not used by AuthService")
-}
 
 /** An [AuthService] over fresh fakes; [now] is the clock. */
 internal class AuthFixture(var now: Long = 1_000_000L) {
@@ -105,14 +81,12 @@ internal class AuthFixture(var now: Long = 1_000_000L) {
     val sessions = FakeSessions(calls)
     val provisioner = RecordingProvisioner(calls)
     val logins = RecordingLogins(calls)
-    val agents = FakeAgents()
     val contexts = UserContextFactory("/data/users")
     val service = AuthService(
         users = users,
         sessions = sessions,
         contexts = contexts,
         provisioner = provisioner,
-        agents = agents,
         logins = logins,
         clock = { now },
     )

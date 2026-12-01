@@ -27,26 +27,45 @@ data class AppConfig(
 }
 
 
+/**
+ * Database connection from one connection string (`DATABASE_URL`).
+ * Accepts a JDBC URL (`jdbc:postgresql://host:5432/db?user=u&password=p`) or a Postgres URI
+ * (`postgresql://u:p@host:5432/db`); [user]/[password] are only needed when the string has none.
+ */
 data class DatabaseConfig(
-    val host: String,
-    val port: Int,
-    val name: String,
-    val user: String,
-    val password: String,
+    val jdbcUrl: String,
+    val user: String?,
+    val password: String?,
 ) {
+    // Keeps the password out of logs and error messages
+    override fun toString() = "DatabaseConfig(jdbcUrl=${jdbcUrl.substringBefore('?')}, user=$user, password=***)"
+
     companion object {
         fun from(config: ApplicationConfig): DatabaseConfig =
             DatabaseConfig(
-                host = config["database.host"],
-                port = config["database.port"],
-                name = config["database.name"],
-                user = config["database.user"],
-                password = config["database.password"],
+                jdbcUrl = toJdbcUrl(config["database.url"]),
+                user = config.propertyOrNull("database.user")?.getString()?.ifBlank { null },
+                password = config.propertyOrNull("database.password")?.getString()?.ifBlank { null },
             )
+
+        /** `postgresql://u:p@host:5432/db?sslmode=require` → `jdbc:postgresql://host:5432/db?sslmode=require&user=u&password=p` */
+        fun toJdbcUrl(connectionString: String): String {
+            if (connectionString.startsWith("jdbc:")) return connectionString
+            val uri = java.net.URI(connectionString)
+            require(uri.scheme == "postgres" || uri.scheme == "postgresql") {
+                "DATABASE_URL must start with jdbc:postgresql://, postgresql:// or postgres://"
+            }
+            val port = if (uri.port == -1) "" else ":${uri.port}"
+            val credentials = uri.rawUserInfo?.split(":", limit = 2).orEmpty()
+            val params = listOfNotNull(
+                uri.rawQuery,
+                credentials.getOrNull(0)?.let { "user=$it" },
+                credentials.getOrNull(1)?.let { "password=$it" },
+            )
+            val query = if (params.isEmpty()) "" else params.joinToString("&", prefix = "?")
+            return "jdbc:postgresql://${uri.host}$port${uri.rawPath}$query"
+        }
     }
-
-    val jdbcUrl = "jdbc:postgresql://$host:$port/$name"
-
 }
 
 inline operator fun <reified T> ApplicationConfig.get(key: String): T {

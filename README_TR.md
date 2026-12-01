@@ -252,10 +252,10 @@ Yapılandırma `~/.agentspawn/mcp.json` dosyasında tutulur ve ACP `session/new`
 
 ### Docker Compose ile Hızlı Başlangıç
 
-`docker-compose.yml` ile aynı klasörde bir `.env` dosyası oluşturun (git'e girmez):
+`docker-compose.yml` dosyasının yanına bir `.env` dosyası oluşturun (git'e eklenmez):
 
 ```bash
-POSTGRES_PASSWORD=<güçlü, rastgele bir şifre>
+DATABASE_URL=postgresql://<kullanıcı>:<şifre>@<sunucu>:5432/<db>?sslmode=require   # DB ekibinden
 ADMIN_USERNAME=admin              # ilk admin, yalnızca hiç kullanıcı yokken oluşturulur
 ADMIN_PASSWORD=<admin şifresi>
 ```
@@ -265,26 +265,22 @@ docker compose up --build
 ```
 
 Bu komut şunları başlatır:
-- **PostgreSQL** — `127.0.0.1:5432` (yalnızca bu makineden erişilir)
-- **Sunucu (Ktor API)** — port `8080`
-- **Web Arayüzü (Compose JS)** — port `3000`
+- **Server (Ktor API)** — `8080` portu, harici veritabanına bağlanır
+- **Web UI (Compose JS)** — `3000` portu
+
+Kendi Postgres container'ıyla yerel geliştirme için ayrıca `POSTGRES_PASSWORD` verin ve `DATABASE_URL`'i ona yönlendirin:
+
+```bash
+POSTGRES_PASSWORD=<şifre>
+DATABASE_URL=postgresql://postgresql:<aynı şifre>@postgres:5432/agentspawn
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
 
 Her kullanıcının agent'ları o kullanıcının kendi Linux hesabıyla (`as_u<id>`) çalışır; ev klasörü `/data/users` altında ve yalnızca ona açıktır.
 
-#### Tek kullanıcılı sürümden yükseltme
-
-Eski girişler ve çalışma alanları `/root` volume'larında durur. Mevcut veritabanı da eski şifresini korur
-(`POSTGRES_PASSWORD` yalnızca veritabanı ilk kez oluşturulurken uygulanır). `.env` hazırken bir kez çalıştırın:
-
-```bash
-docker compose build server
-docker compose stop server
-# .env'deki POSTGRES_PASSWORD değerini yazın
-docker compose exec postgres psql -U postgresql -c '\password postgresql'
-# /root verisini ilk adminin ev klasörüne (/data/users/1) kopyalar
-docker compose run --rm --no-deps server /app/scripts/migrate-root-to-admin.sh
-docker compose up -d
-```
 
 ### Manuel Kurulum
 
@@ -303,11 +299,8 @@ docker compose up -d
 |----------|-----------|----------|
 | `PORT` | `8080` | Sunucu portu |
 | `KTOR_ENV` | `development` | Ktor ortamı (`development` / `production`) |
-| `POSTGRES_HOST` | `localhost` | Veritabanı sunucusu |
-| `POSTGRES_PORT` | `5432` | Veritabanı portu |
-| `POSTGRES_DB` | `ktor_tutorial_db` | Veritabanı adı |
-| `POSTGRES_USER` | `postgresql` | Veritabanı kullanıcısı |
-| `POSTGRES_PASSWORD` | `password` (Docker Compose'da zorunlu) | Veritabanı şifresi |
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5432/ktor_tutorial_db?user=postgresql&password=password` (production ve Docker Compose'da zorunlu) | Bağlantı dizesi: `postgresql://kullanıcı:şifre@sunucu:5432/db` ya da `jdbc:postgresql://` URL'i |
+| `DATABASE_USER` / `DATABASE_PASSWORD` | — | Yalnızca bağlantı dizesinde kimlik bilgisi yoksa |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | İlk admin, yalnızca hiç kullanıcı yokken oluşturulur |
 | `USERS_ROOT` | `/data/users` (development'ta `~/.agentspawn-users`) | Kullanıcı ev klasörlerinin üst klasörü |
 | `ISOLATION_ENABLED` | `false` (Docker Compose'da `true`) | Her kullanıcının süreçlerini kendi Linux hesabıyla çalıştırır |

@@ -115,7 +115,6 @@ RUN mkdir -p /data/users && chmod 755 /data /data/users
 WORKDIR /app
 COPY --from=server-builder /app/server/build/install/server /app
 COPY --chmod=755 deploy/server-entrypoint.sh /app/server-entrypoint.sh
-COPY --chmod=755 scripts/migrate-root-to-admin.sh /app/scripts/migrate-root-to-admin.sh
 
 ENTRYPOINT ["/app/server-entrypoint.sh"]
 CMD ["/app/bin/server"]

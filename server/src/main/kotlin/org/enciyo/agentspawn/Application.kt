@@ -129,9 +129,6 @@ private fun Application.configureDatabases(appConfig: AppConfig) {
         .load()
         .migrate()
 
-    Database.connect(
-        url = jdbcUrl,
-        user = user,
-        password = password
-    )
+    // DriverManager skips a null user/password, so credentials inside the connection string still apply
+    Database.connect(getNewConnection = { java.sql.DriverManager.getConnection(jdbcUrl, user, password) })
 }

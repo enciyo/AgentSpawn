@@ -67,7 +67,7 @@ val Application.appModule
             single { ProcessService(get<AppConfig>().isolationEnabled) }
             single { SystemStatsService(get<AppConfig>().usersRoot) }
             // The clock keeps its default, so Koin must not try to inject it
-            single { AuthService(get(), get(), get(), get(), get(), get()) }
+            single { AuthService(get(), get(), get(), get(), get()) }
             single { UserContextFactory(get<AppConfig>().usersRoot) }
             singleOf(::LauncherServerShell) bind ServerShell::class
             single {

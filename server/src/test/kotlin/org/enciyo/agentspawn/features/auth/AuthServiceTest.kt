@@ -25,7 +25,6 @@ class AuthServiceTest {
     private val users = fixture.users
     private val sessions = fixture.sessions
     private val provisioner = fixture.provisioner
-    private val agents = fixture.agents
     private val service = fixture.service
 
     @Test
@@ -258,21 +257,8 @@ class AuthServiceTest {
         service.bootstrapAdmin("other", "pw")
 
         assertEquals(listOf(UserDto(1, "admin", true)), service.listUsers())
-        // Orphans are assigned on every start, in case an earlier start died before assigning them
-        assertEquals(listOf(1, 1), agents.orphanOwners)
     }
 
-    @Test
-    fun `bootstrapAdmin gives orphans to the lowest id admin when users exist`() = runBlocking {
-        service.createUser(CreateUserRequest("ayse", "pw"))
-        service.createUser(CreateUserRequest("boss", "pw", isAdmin = true))
-        service.createUser(CreateUserRequest("chief", "pw", isAdmin = true))
-
-        service.bootstrapAdmin(null, null)
-
-        assertEquals(listOf(2), agents.orphanOwners)
-        assertEquals(3, service.listUsers().size)
-    }
 
     @Test
     fun `bootstrapAdmin needs both username and password`() = runBlocking {
@@ -281,7 +267,6 @@ class AuthServiceTest {
         service.bootstrapAdmin("", "pw")
 
         assertTrue(service.listUsers().isEmpty())
-        assertTrue(agents.orphanOwners.isEmpty())
     }
 
     @Test

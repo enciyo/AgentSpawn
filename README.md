@@ -255,7 +255,7 @@ The configuration is stored in `~/.agentspawn/mcp.json` and passed to Claude Cod
 Create a `.env` file next to `docker-compose.yml` (it is git-ignored):
 
 ```bash
-POSTGRES_PASSWORD=<strong random password>
+DATABASE_URL=postgresql://<user>:<password>@<host>:5432/<db>?sslmode=require   # from the DB team
 ADMIN_USERNAME=admin              # first admin, created only while there are no users
 ADMIN_PASSWORD=<admin password>
 ```
@@ -265,26 +265,22 @@ docker compose up --build
 ```
 
 This starts:
-- **PostgreSQL** on `127.0.0.1:5432` (reachable from this machine only)
-- **Server (Ktor API)** on port `8080`
+- **Server (Ktor API)** on port `8080`, connected to the external database
 - **Web UI (Compose JS)** on port `3000`
+
+For local development with its own Postgres container, also set `POSTGRES_PASSWORD` and point `DATABASE_URL` at it:
+
+```bash
+POSTGRES_PASSWORD=<password>
+DATABASE_URL=postgresql://postgresql:<same password>@postgres:5432/agentspawn
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
 
 Each user's agents run as that user's own Linux account (`as_u<id>`), with a private home under `/data/users`.
 
-#### Upgrading from the single-user version
-
-The old logins and workspaces are in the `/root` volumes, and the existing database keeps its old
-password (`POSTGRES_PASSWORD` only applies when the database is first created). With `.env` in place, run once:
-
-```bash
-docker compose build server
-docker compose stop server
-# Type the POSTGRES_PASSWORD value from .env
-docker compose exec postgres psql -U postgresql -c '\password postgresql'
-# Copies the /root data into the first admin's home (/data/users/1)
-docker compose run --rm --no-deps server /app/scripts/migrate-root-to-admin.sh
-docker compose up -d
-```
 
 ### Manual Setup
 
@@ -303,11 +299,8 @@ docker compose up -d
 |----------|---------|-------------|
 | `PORT` | `8080` | Server port |
 | `KTOR_ENV` | `development` | Ktor environment (`development` / `production`) |
-| `POSTGRES_HOST` | `localhost` | Database host |
-| `POSTGRES_PORT` | `5432` | Database port |
-| `POSTGRES_DB` | `ktor_tutorial_db` | Database name |
-| `POSTGRES_USER` | `postgresql` | Database user |
-| `POSTGRES_PASSWORD` | `password` (required in Docker Compose) | Database password |
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5432/ktor_tutorial_db?user=postgresql&password=password` (required in production and Docker Compose) | Connection string: `postgresql://user:pass@host:5432/db` or a `jdbc:postgresql://` URL |
+| `DATABASE_USER` / `DATABASE_PASSWORD` | — | Only if the connection string carries no credentials |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | First admin, created only while there are no users |
 | `USERS_ROOT` | `/data/users` (`~/.agentspawn-users` in development) | Parent of the user homes |
 | `ISOLATION_ENABLED` | `false` (`true` in Docker Compose) | Runs each user's processes as their own Linux account |

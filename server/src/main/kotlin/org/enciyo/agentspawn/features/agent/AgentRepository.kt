@@ -36,8 +36,6 @@ interface AgentRepository {
     /** Chats of every user whose PR was last opened or updated before [epochMillis]; for system jobs only. */
     suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto>
 
-    /** Gives every agent without an owner (created before there were users) to [userId]. */
-    suspend fun assignOrphansTo(userId: Int)
 }
 
 class AgentRepositoryImpl : AgentRepository {
@@ -45,7 +43,7 @@ class AgentRepositoryImpl : AgentRepository {
         suspendTransaction {
             AgentDao.find { ownedBy(userId) }
                 .orderBy(AgentTable.id to SortOrder.DESC)
-                .mapNotNull(AgentDao::toAgentDto)
+                .map(AgentDao::toAgentDto)
         }
 
     override suspend fun agentById(id: String, userId: Int): AgentDto? = suspendTransaction {
@@ -69,7 +67,7 @@ class AgentRepositoryImpl : AgentRepository {
             lastModel = agent.lastModel
             userId = agent.userId
         }
-        checkNotNull(saved.toAgentDto()) { "Agent ${agent.chatId} was saved without an owner" }
+        saved.toAgentDto()
     }
 
     override suspend fun removeAgens(ids: List<String>, userId: Int) {
@@ -107,7 +105,7 @@ class AgentRepositoryImpl : AgentRepository {
     // Rows without an owner are skipped by the mapper, not thrown on
     override suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto> = suspendTransaction {
         AgentDao.find { AgentTable.prOpenedAt less epochMillis }
-            .mapNotNull(AgentDao::toAgentDto)
+            .map(AgentDao::toAgentDto)
     }
 
     override suspend fun updateLastModel(chatId: String, userId: Int, model: String) {
@@ -118,13 +116,6 @@ class AgentRepositoryImpl : AgentRepository {
         }
     }
 
-    override suspend fun assignOrphansTo(userId: Int) {
-        suspendTransaction {
-            AgentTable.update({ AgentTable.userId.isNull() }) {
-                it[AgentTable.userId] = userId
-            }
-        }
-    }
 
     private fun ownedBy(userId: Int): Op<Boolean> = AgentTable.userId eq userId
 

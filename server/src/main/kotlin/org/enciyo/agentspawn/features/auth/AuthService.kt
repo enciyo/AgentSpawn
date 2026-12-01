@@ -9,7 +9,6 @@ import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.LoginRequest
 import org.enciyo.agentspawn.api.LoginResponse
 import org.enciyo.agentspawn.api.UserDto
-import org.enciyo.agentspawn.features.agent.AgentRepository
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.sql.SQLException
@@ -22,7 +21,6 @@ class AuthService(
     private val sessions: SessionRepository,
     private val contexts: UserContextFactory,
     private val provisioner: UserProvisioner,
-    private val agents: AgentRepository,
     private val logins: PendingLogins,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -93,27 +91,18 @@ class AuthService(
 
     suspend fun listUsers(): List<UserDto> = users.all().map { it.toDto() }
 
-    /**
-     * Creates the first admin from [username]/[password] when no user exists yet, then gives the agents
-     * created before there were users to the lowest-id admin. The hand-over runs on every start, so it
-     * still happens when an earlier start died between creating the admin and assigning the agents.
-     */
+    /** Creates the first admin from [username]/[password] when no user exists yet. */
     suspend fun bootstrapAdmin(username: String?, password: String?) {
-        val adminId = when {
-            users.count() == 0L -> createFirstAdmin(username, password)
-            else -> users.all().filter { it.isAdmin }.minOfOrNull { it.id }
-        } ?: return
-        agents.assignOrphansTo(adminId)
+        if (users.count() == 0L) createFirstAdmin(username, password)
     }
 
-    private suspend fun createFirstAdmin(username: String?, password: String?): Int? {
+    private suspend fun createFirstAdmin(username: String?, password: String?) {
         if (username.isNullOrBlank() || password.isNullOrBlank()) {
             println("[Auth] No users yet; set ADMIN_USERNAME and ADMIN_PASSWORD to create the first admin")
-            return null
+            return
         }
-        return createUser(CreateUserRequest(username, password, isAdmin = true))
+        createUser(CreateUserRequest(username, password, isAdmin = true))
             .getOrElse { error("Could not create admin user: ${it.message}") }
-            .id
     }
 
     private fun newToken(): String {

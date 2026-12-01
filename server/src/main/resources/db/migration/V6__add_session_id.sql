@@ -1,2 +1,0 @@
-ALTER TABLE agent
-    ADD COLUMN IF NOT EXISTS "sessionId" VARCHAR(255);

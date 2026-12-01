@@ -1,31 +1,11 @@
 # AgentSpawn — Server (Ktor API) + Web (Compose JS static)
-# Sıra: postgres (healthy) → server (healthy) → web
+# The database is external (run by the DB team); the server connects with DATABASE_URL.
+# Sıra: server (healthy) → web
 # docker compose up --build → API: 8080, Web: 3000
-# Needs a .env (never committed) with POSTGRES_PASSWORD, plus ADMIN_USERNAME/ADMIN_PASSWORD for the first start.
+# Needs a .env (never committed) with DATABASE_URL, plus ADMIN_USERNAME/ADMIN_PASSWORD for the first start.
+# Local development with its own Postgres: see docker-compose.dev.yml.
 
 services:
-  postgres:
-    image: postgres:17
-    container_name: agentspawn-postgres
-    # Agent processes share the server's network, so they can reach this database. With a known
-    # password an agent could add a session for another user, so the password lives only in .env.
-    # An existing postgres_data volume keeps its old password: see scripts/migrate-root-to-admin.sh.
-    environment:
-      POSTGRES_USER: postgresql
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ktor_tutorial_db
-    ports:
-      # Host-only, for local development; the server reaches it over the compose network
-      - "127.0.0.1:5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgresql -d ktor_tutorial_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
   server:
     build:
       context: .
@@ -48,15 +28,14 @@ services:
     # their argv (/proc/<pid>/cmdline), but not their environment or open files. That is why
     # secrets are never passed in argv or env.
     environment:
-      # Picks application-<env>.conf; development keeps the default database settings
+      # Picks application-<env>.conf
       KTOR_ENV: development
       PORT: "8080"
       SERVER_PORT: "8080"
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: ktor_tutorial_db
-      POSTGRES_USER: postgresql
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Connection string from the DB team, e.g. postgresql://user:password@host:5432/db?sslmode=require
+      # (a jdbc:postgresql:// URL works too). It holds the password, so it lives only in .env:
+      # agent processes share the server's network and could forge sessions with it.
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       # KTOR_ENV development would otherwise keep the user homes under $HOME
       USERS_ROOT: /data/users
       ISOLATION_ENABLED: "true"
@@ -67,16 +46,6 @@ services:
     volumes:
       # User homes: logins, MCP servers, repository clones and agent workspaces of every user.
       - users_home:/data/users
-      # Single-user data from before multi-user, kept read-only for one release so
-      # scripts/migrate-root-to-admin.sh can copy it into the admin's home. Remove afterwards.
-      - agent_config:/root/.config:ro          # gh + cursor auth
-      - cursor_home:/root/.cursor:ro           # cursor cli-config / mcp.json
-      - claude_home:/root/.claude:ro           # claude credentials + .claude.json
-      - agentspawn_home:/root/.agentspawn:ro   # MCP servers
-      - projects:/root/projects:ro             # agent workspaces (history needs them)
-    depends_on:
-      postgres:
-        condition: service_healthy
     restart: unless-stopped
 
   web:
@@ -89,17 +58,9 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      postgres:
-        condition: service_healthy
       server:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  postgres_data:
-  agent_config:
-  cursor_home:
-  claude_home:
-  agentspawn_home:
-  projects:
   users_home:
