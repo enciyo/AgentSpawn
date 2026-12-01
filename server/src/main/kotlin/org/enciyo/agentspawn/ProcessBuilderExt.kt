@@ -5,7 +5,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.Json
 import org.enciyo.agentspawn.api.ShellResult
+import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.SqlLiteCli
+import org.enciyo.agentspawn.features.auth.UserContext
 import org.postgresql.core.SqlCommand
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -14,12 +16,14 @@ import java.util.concurrent.TimeUnit
 private val ignoreOutputCommandsForPrint = setOf(SqlLiteCli.TAG, "auth token")
 
 suspend fun String.exec(
+    launcher: ProcessLauncher,
+    user: UserContext?,
     timeout: Long = -1,
     interruptible: Boolean = true,
     workingDir: String = ".",
     env: Map<String, String> = emptyMap(),
 ) = runCatching {
-    val process = startShellProcess(trim(), workingDir, env)
+    val process = launcher.start(user, trim(), workingDir, env)
     try {
         withContext(Dispatchers.IO) {
             collectProcessOutput(process, timeout, interruptible)
@@ -111,19 +115,6 @@ private suspend fun closeStreamsAndJoin(process: Process, outJob: Job, errJob: J
     runCatching { process.inputStream.close() }
     runCatching { process.errorStream.close() }
     joinAll(outJob, errJob)
-}
-
-private fun startShellProcess(
-    command: String,
-    workingDir: String = ".",
-    env: Map<String, String> = emptyMap(),
-): Process {
-    val builder = ProcessBuilder("sh", "-c", command)
-        .directory(java.io.File(workingDir))
-        .redirectOutput(ProcessBuilder.Redirect.PIPE)
-        .redirectError(ProcessBuilder.Redirect.PIPE)
-    if (env.isNotEmpty()) builder.environment().putAll(env)
-    return builder.start()
 }
 
 private suspend fun streamToChannel(stream: InputStream, ch: Channel<String>) {

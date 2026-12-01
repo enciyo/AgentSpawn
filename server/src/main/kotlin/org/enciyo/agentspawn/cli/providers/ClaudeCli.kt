@@ -20,9 +20,11 @@ import org.enciyo.agentspawn.cli.Command
 import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.InteractiveLogin
 import org.enciyo.agentspawn.cli.Folders
+import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.acp.AcpAgent
 import org.enciyo.agentspawn.cli.agent.AgentCli
+import org.enciyo.agentspawn.features.auth.currentUserOrNull
 import java.io.File
 
 
@@ -32,12 +34,13 @@ private val json = Json { ignoreUnknownKeys = true }
 class ClaudeCli(
     shellRunner: ShellRunner,
     val fileCli: FileCli,
+    launcher: ProcessLauncher,
 ) : Cli(shellRunner), AgentCli {
 
     override val program = Command.default("claude")
 
     // Claude Code has no built-in ACP mode; the official adapter uses the same session files as the Claude Agent SDK
-    override val acp = AcpAgent(command = ACP_COMMAND, mcpServers = ::mcpServers)
+    override val acp = AcpAgent(command = ACP_COMMAND, launcher = launcher, mcpServers = ::mcpServers)
 
     private object Commands {
         object Auth : Command("auth")
@@ -64,10 +67,10 @@ class ClaudeCli(
     }
 
     // Without a browser (Docker) `claude auth login` prints an OAuth URL and waits for the code from that page
-    private val interactiveLogin = InteractiveLogin("claude auth login")
+    private val interactiveLogin = InteractiveLogin("claude auth login", launcher)
 
     override suspend fun login(): Either<AppError, ShellResult> =
-        interactiveLogin.start(waitSeconds = LOGIN_URL_WAIT_SECONDS)
+        interactiveLogin.start(currentUserOrNull(), waitSeconds = LOGIN_URL_WAIT_SECONDS)
 
     override suspend fun submitLoginCode(code: String): Either<AppError, ShellResult> =
         interactiveLogin.submitCode(code, waitSeconds = LOGIN_CODE_WAIT_SECONDS)

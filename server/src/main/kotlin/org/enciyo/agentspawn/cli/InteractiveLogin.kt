@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.ShellResult
+import org.enciyo.agentspawn.features.auth.UserContext
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -17,18 +18,21 @@ import kotlin.concurrent.thread
  * "Paste code here if prompted >". [start] returns that URL; [submitCode] writes the code the user
  * copied from the browser into the waiting process.
  */
-class InteractiveLogin(private val command: String) {
+class InteractiveLogin(
+    private val command: String,
+    private val launcher: ProcessLauncher,
+) {
 
     private var process: Process? = null
     private val output = StringBuffer()
 
-    /** Starts the login (replacing a pending one) and returns what it printed within [waitSeconds]. */
-    suspend fun start(waitSeconds: Long): Either<AppError, ShellResult> = withContext(Dispatchers.IO) {
+    /** Starts the login for [user] (replacing a pending one) and returns what it printed within [waitSeconds]. */
+    suspend fun start(user: UserContext?, waitSeconds: Long): Either<AppError, ShellResult> = withContext(Dispatchers.IO) {
         Either.catch {
             cancel()
             output.setLength(0)
             // `exec` makes the CLI replace the shell, so killing the process kills the CLI too
-            val started = ProcessBuilder("sh", "-c", "exec $command").redirectErrorStream(true).start()
+            val started = launcher.start(user, "exec $command", workingDir = ".", mergeStderr = true)
             process = started
             thread(isDaemon = true) {
                 started.inputStream.bufferedReader().forEachLine { output.appendLine(it) }

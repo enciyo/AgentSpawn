@@ -10,9 +10,12 @@ import kotlinx.serialization.json.jsonObject
 import org.enciyo.agentspawn.api.AgentStreamEvent
 import org.enciyo.agentspawn.api.acp.ContentBlock
 import org.enciyo.agentspawn.api.acp.SessionUpdate
+import org.enciyo.agentspawn.cli.ProcessLauncher
+import org.enciyo.agentspawn.features.auth.currentUserOrNull
 
 class AcpAgent(
     private val command: String,
+    private val launcher: ProcessLauncher,
     private val mcpServers: () -> JsonArray = { JsonArray(emptyList()) },
 ) {
 
@@ -68,7 +71,7 @@ class AcpAgent(
         cwd: String,
         onUpdate: suspend (SessionUpdate) -> Unit = {},
         block: suspend (AcpConnection) -> T,
-    ): T = AcpConnection.start(command, cwd, onUpdate).use { connection ->
+    ): T = AcpConnection.start(launcher, currentUserOrNull(), command, cwd, onUpdate).use { connection ->
         connection.send(
             AcpMethod.Initialize,
             InitializeRequest(

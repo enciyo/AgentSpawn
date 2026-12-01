@@ -213,6 +213,13 @@ class AuthServiceTest {
         assertFailsWith<IllegalStateException> { currentUser() }
     }
 
+    @Test
+    fun `currentUserOrNull is null outside a request`(): Unit = runBlocking {
+        val context = UserContextFactory("/data/users").of(User(7, "ayse", "hash", isAdmin = false))
+        assertEquals("ayse", withContext(context) { currentUserOrNull()?.username })
+        assertNull(currentUserOrNull())
+    }
+
     /** Runs [block] as the request of user [id], the way authenticated routes do. */
     private suspend fun <T> actingAs(id: Int, block: suspend () -> T): T =
         withContext(fixture.contexts.of(users.byId(id)!!)) { block() }

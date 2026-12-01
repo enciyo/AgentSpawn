@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.enciyo.agentspawn.api.AgentStreamEvent
 import org.enciyo.agentspawn.api.acp.SessionUpdate
 import org.enciyo.agentspawn.api.acp.ToolCallStatus
+import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.providers.ClaudeCli
 import org.junit.Assume.assumeTrue
 import java.io.File
@@ -19,11 +20,13 @@ import kotlin.test.assertTrue
  */
 class AcpAgentIntegrationTest {
 
-    @Test
-    fun cursor() = verify(AcpAgent(command = "agent acp"))
+    private val launcher = ProcessLauncher(isolationEnabled = false)
 
     @Test
-    fun claude() = verify(AcpAgent(command = ClaudeCli.ACP_COMMAND))
+    fun cursor() = verify(AcpAgent(command = "agent acp", launcher = launcher))
+
+    @Test
+    fun claude() = verify(AcpAgent(command = ClaudeCli.ACP_COMMAND, launcher = launcher))
 
     private fun verify(agent: AcpAgent) = runBlocking {
         assumeTrue("Run with ACP_IT=1", System.getenv("ACP_IT") == "1")

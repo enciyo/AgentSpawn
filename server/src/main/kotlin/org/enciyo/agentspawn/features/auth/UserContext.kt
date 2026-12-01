@@ -23,7 +23,10 @@ class UserContext(
 
 /** The user of the current request; fails outside an authenticated request. */
 suspend fun currentUser(): UserContext =
-    currentCoroutineContext()[UserContext] ?: error("No user in coroutine context")
+    currentUserOrNull() ?: error("No user in coroutine context")
+
+/** The user of the current request, or `null` for startup and system jobs that run as the server user. */
+suspend fun currentUserOrNull(): UserContext? = currentCoroutineContext()[UserContext]
 
 class UserContextFactory(private val usersRoot: String) {
     fun of(user: User) = UserContext(

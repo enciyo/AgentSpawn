@@ -10,6 +10,7 @@ import org.enciyo.agentspawn.cli.providers.CursorCli
 import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.GitCli
 import org.enciyo.agentspawn.cli.GitHubCli
+import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.SqlLiteCli
 import org.enciyo.agentspawn.cli.agent.AgentProviderFactory
@@ -44,6 +45,7 @@ val Application.appModule
             single { CoroutineScope(SupervisorJob()) }
 
             //Cli
+            single { ProcessLauncher(get<AppConfig>().isolationEnabled) }
             singleOf(::SqlLiteCli)
             singleOf(::GitCli)
             singleOf(::FileCli)

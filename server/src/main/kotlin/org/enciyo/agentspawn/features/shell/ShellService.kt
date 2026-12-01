@@ -4,10 +4,13 @@ import arrow.core.Either
 import org.enciyo.agentspawn.*
 import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.cli.Command
+import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
+import org.enciyo.agentspawn.features.auth.currentUserOrNull
 
 
-class ShellService : ShellRunner {
+/** Runs commands as the user of the current request, or as the server user outside a request. */
+class ShellService(private val launcher: ProcessLauncher) : ShellRunner {
     override suspend fun runSync(
         vararg args: Command,
         timeoutSeconds: Long,
@@ -17,6 +20,8 @@ class ShellService : ShellRunner {
     ): Either<AppError, ShellResult> {
         val command = args.joinToString(" ") { it.str }
         return command.exec(
+            launcher = launcher,
+            user = currentUserOrNull(),
             timeout = timeoutSeconds,
             workingDir = workingDir,
             interruptible = interruptible,
@@ -29,5 +34,10 @@ class ShellService : ShellRunner {
         timeoutSeconds: Long,
         workingDir: String
     ) =
-        command.exec(timeout = timeoutSeconds, workingDir = workingDir).toEither()
+        command.exec(
+            launcher = launcher,
+            user = currentUserOrNull(),
+            timeout = timeoutSeconds,
+            workingDir = workingDir,
+        ).toEither()
 }
