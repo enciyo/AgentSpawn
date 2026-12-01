@@ -1,5 +1,7 @@
 package org.enciyo.agentspawn.cli
 
+import org.enciyo.agentspawn.features.auth.currentUserOrNull
+
 object Folders {
     const val ROOT_PROJECTS = "~/projects"
     const val AGENTSPAWN_ROOT = "~/.agentspawn"
@@ -9,7 +11,8 @@ object Folders {
     /** One shared clone per repository; chat workspaces are git worktrees of it. */
     const val ROOT_REPOS = "$AGENTSPAWN_ROOT/repos"
 
-    val HOME: String = System.getProperty("user.home")
+    /** `HOME` of processes started without a user (startup and system jobs); their shell expands `~` to it. */
+    private val SERVER_HOME: String = System.getenv("HOME") ?: "/"
 
     private val UNSAFE_PATH_CHARS = Regex("[^A-Za-z0-9._-]")
 
@@ -18,10 +21,20 @@ object Folders {
     /** "owner/name" → "~/.agentspawn/repos/owner_name"; the name is also used unquoted in shell commands. */
     fun getRepoFolder(repository: String) = "$ROOT_REPOS/${repository.replace(UNSAFE_PATH_CHARS, "_")}"
 
-    fun getRepoDir(repository: String) = getRepoFolder(repository).replaceFirst("~", HOME)
+    /**
+     * What `~` means to the current user's processes: their `HOME`. Without a user (e.g. WorktreeCleanup)
+     * processes run as the server user, so this is the server's home.
+     */
+    suspend fun home(): String = currentUserOrNull()?.home ?: SERVER_HOME
+
+    /** "~/x" → "<home>/x" for Kotlin-side uses (`File`, ACP `cwd`); shell commands expand `~` themselves. */
+    suspend fun expandHome(path: String) = path.replaceFirst("~", home())
+
+    /** Example: user 3, "owner/name" → "/data/users/3/.agentspawn/repos/owner_name". */
+    suspend fun getRepoDir(repository: String) = expandHome(getRepoFolder(repository))
 
     /** Absolute projects path; non-shell uses such as ACP `cwd` don't expand `~`. */
-    fun getProjectDir(chatId: String) = getProjectFolder(chatId).replaceFirst("~", HOME)
+    suspend fun getProjectDir(chatId: String) = expandHome(getProjectFolder(chatId))
 }
 
 

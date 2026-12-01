@@ -1,6 +1,7 @@
 package org.enciyo.agentspawn.configs
 
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.auth.UnauthorizedResponse
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.requestvalidation.RequestValidationException
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
@@ -9,13 +10,16 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.MissingFieldException
 import kotlinx.serialization.SerializationException
 import org.enciyo.agentspawn.AppError
+import org.enciyo.agentspawn.toErrorResponse
+import org.enciyo.agentspawn.toHttpStatus
 
 @ExperimentalSerializationApi
 fun StatusPagesConfig.handle() {
     exception<RequestValidationException> { call, cause ->
+        // Only the reasons: the exception message embeds the whole request, e.g. a new user's password
         call.respond(
             HttpStatusCode.BadRequest,
-            AppError.Validation(message = cause.message ?: "Validation error"),
+            AppError.Validation(message = cause.reasons.joinToString("; ").ifEmpty { "Validation error" }),
         )
     }
     exception<BadRequestException> { call, cause ->
@@ -23,6 +27,13 @@ fun StatusPagesConfig.handle() {
             HttpStatusCode.UnprocessableEntity,
             AppError.Validation(message = cause.resolveMessage()),
         )
+    }
+    status(HttpStatusCode.Unauthorized) { _ ->
+        // Authentication challenges have no body; other 401s (a failed login) already carry their own message
+        if (content is UnauthorizedResponse) {
+            val error = AppError.Unauthorized("You are not authorized to perform this action")
+            call.respond(error.toHttpStatus(), error.toErrorResponse())
+        }
     }
 }
 

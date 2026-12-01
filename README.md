@@ -252,14 +252,35 @@ The configuration is stored in `~/.agentspawn/mcp.json` and passed to Claude Cod
 
 ### Quick Start with Docker Compose
 
+Create a `.env` file next to `docker-compose.yml` (it is git-ignored):
+
+```bash
+DATABASE_URL=postgresql://<user>:<password>@<host>:5432/<db>?sslmode=require   # from the DB team
+ADMIN_USERNAME=admin              # first admin, created only while there are no users
+ADMIN_PASSWORD=<admin password>
+```
+
 ```bash
 docker compose up --build
 ```
 
 This starts:
-- **PostgreSQL** on port `5432`
-- **Server (Ktor API)** on port `8080`
+- **Server (Ktor API)** on port `8080`, connected to the external database
 - **Web UI (Compose JS)** on port `3000`
+
+For local development with its own Postgres container, also set `POSTGRES_PASSWORD` and point `DATABASE_URL` at it:
+
+```bash
+POSTGRES_PASSWORD=<password>
+DATABASE_URL=postgresql://postgresql:<same password>@postgres:5432/agentspawn
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+Each user's agents run as that user's own Linux account (`as_u<id>`), with a private home under `/data/users`.
+
 
 ### Manual Setup
 
@@ -278,12 +299,11 @@ This starts:
 |----------|---------|-------------|
 | `PORT` | `8080` | Server port |
 | `KTOR_ENV` | `development` | Ktor environment (`development` / `production`) |
-| `POSTGRES_HOST` | `localhost` | Database host |
-| `POSTGRES_PORT` | `5432` | Database port |
-| `POSTGRES_DB` | `ktor_tutorial_db` | Database name |
-| `POSTGRES_USER` | `postgresql` | Database user |
-| `POSTGRES_PASSWORD` | `password` | Database password |
-| `API_KEY` | `default` | API authentication key |
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5432/ktor_tutorial_db?user=postgresql&password=password` (required in production and Docker Compose) | Connection string: `postgresql://user:pass@host:5432/db` or a `jdbc:postgresql://` URL |
+| `DATABASE_USER` / `DATABASE_PASSWORD` | — | Only if the connection string carries no credentials |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | First admin, created only while there are no users |
+| `USERS_ROOT` | `/data/users` (`~/.agentspawn-users` in development) | Parent of the user homes |
+| `ISOLATION_ENABLED` | `false` (`true` in Docker Compose) | Runs each user's processes as their own Linux account |
 
 ### Docker (Individual Images)
 

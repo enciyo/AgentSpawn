@@ -10,10 +10,14 @@ import kotlinx.serialization.json.jsonObject
 import org.enciyo.agentspawn.api.AgentStreamEvent
 import org.enciyo.agentspawn.api.acp.ContentBlock
 import org.enciyo.agentspawn.api.acp.SessionUpdate
+import org.enciyo.agentspawn.cli.ProcessLauncher
+import org.enciyo.agentspawn.features.auth.currentUserOrNull
 
 class AcpAgent(
     private val command: String,
-    private val mcpServers: () -> JsonArray = { JsonArray(emptyList()) },
+    private val launcher: ProcessLauncher,
+    /** Read per session: each user has its own MCP config. */
+    private val mcpServers: suspend () -> JsonArray = { JsonArray(emptyList()) },
 ) {
 
     fun prompt(
@@ -68,7 +72,7 @@ class AcpAgent(
         cwd: String,
         onUpdate: suspend (SessionUpdate) -> Unit = {},
         block: suspend (AcpConnection) -> T,
-    ): T = AcpConnection.start(command, cwd, onUpdate).use { connection ->
+    ): T = AcpConnection.start(launcher, currentUserOrNull(), command, cwd, onUpdate).use { connection ->
         connection.send(
             AcpMethod.Initialize,
             InitializeRequest(
@@ -108,7 +112,7 @@ class AcpAgent(
         selection.onFailure { println("[ACP] model selection failed ($model): ${it.message}") }
     }
 
-    private fun loadRequest(cwd: String, sessionId: String) = LoadSessionRequest(sessionId, cwd, mcpServers())
+    private suspend fun loadRequest(cwd: String, sessionId: String) = LoadSessionRequest(sessionId, cwd, mcpServers())
 
     private fun textBlock(text: String) = ContentBlock(type = "text", text = text)
 

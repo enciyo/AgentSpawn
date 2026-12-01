@@ -1,26 +1,11 @@
 # AgentSpawn — Server (Ktor API) + Web (Compose JS static)
-# Sıra: postgres (healthy) → server (healthy) → web
+# The database is external (run by the DB team); the server connects with DATABASE_URL.
+# Sıra: server (healthy) → web
 # docker compose up --build → API: 8080, Web: 3000
+# Needs a .env (never committed) with DATABASE_URL, plus ADMIN_USERNAME/ADMIN_PASSWORD for the first start.
+# Local development with its own Postgres: see docker-compose.dev.yml.
 
 services:
-  postgres:
-    image: postgres:17
-    container_name: agentspawn-postgres
-    environment:
-      POSTGRES_USER: postgresql
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: ktor_tutorial_db
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgresql -d ktor_tutorial_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
   server:
     build:
       context: .
@@ -33,30 +18,34 @@ services:
     command: ["/app/bin/server"]
     ports:
       - "8080:8080"
+    # Isolation: each app user's agents run as their own Linux account (as_u<id>) with a private
+    # home (mode 700) under /data/users, so one user's agent cannot read another user's files (logins, tokens).
+    # No docker.sock is mounted. Server logs go to stdout (docker logs), not to a file in the container.
+    #
+    # Known limit: /proc cannot be remounted with hidepid=2 here. Docker's default capabilities
+    # deny the remount ("mount: /proc: permission denied"); it needs CAP_SYS_ADMIN, which would
+    # weaken the container far more than it helps. So users can list each other's processes and
+    # their argv (/proc/<pid>/cmdline), but not their environment or open files. That is why
+    # secrets are never passed in argv or env.
     environment:
-      # development: auth kapalı (tarayıcıdan swagger rahat açılır)
-      # production: API key gerekir (header: X-Api-Key)
+      # Picks application-<env>.conf
       KTOR_ENV: development
       PORT: "8080"
       SERVER_PORT: "8080"
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: ktor_tutorial_db
-      POSTGRES_USER: postgresql
-      POSTGRES_PASSWORD: password
-      # Claude keeps .claude.json in this folder too, so one volume holds its whole login
-      CLAUDE_CONFIG_DIR: /root/.claude
-    # Logins and agent workspaces survive container rebuilds.
-    # /root itself is not a volume: the Cursor CLI lives in /root/.local and must update with the image.
+      # Connection string from the DB team, e.g. postgresql://user:password@host:5432/db?sslmode=require
+      # (a jdbc:postgresql:// URL works too). It holds the password, so it lives only in .env:
+      # agent processes share the server's network and could forge sessions with it.
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      # KTOR_ENV development would otherwise keep the user homes under $HOME
+      USERS_ROOT: /data/users
+      ISOLATION_ENABLED: "true"
+      # First admin, created only while there are no users. Set both in .env (never committed);
+      # they can be removed again once the admin exists.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
-      - agent_config:/root/.config          # gh + cursor auth
-      - cursor_home:/root/.cursor           # cursor cli-config / mcp.json
-      - claude_home:/root/.claude           # claude credentials + .claude.json
-      - agentspawn_home:/root/.agentspawn   # MCP servers
-      - projects:/root/projects             # agent workspaces (history needs them)
-    depends_on:
-      postgres:
-        condition: service_healthy
+      # User homes: logins, MCP servers, repository clones and agent workspaces of every user.
+      - users_home:/data/users
     restart: unless-stopped
 
   web:
@@ -69,16 +58,9 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      postgres:
-        condition: service_healthy
       server:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  postgres_data:
-  agent_config:
-  cursor_home:
-  claude_home:
-  agentspawn_home:
-  projects:
+  users_home:

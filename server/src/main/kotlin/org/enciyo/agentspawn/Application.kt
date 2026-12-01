@@ -11,7 +11,6 @@ import io.ktor.server.sse.SSE
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
-import io.ktor.server.auth.apikey.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
@@ -27,6 +26,14 @@ import org.enciyo.agentspawn.configs.AppConfig
 import org.enciyo.agentspawn.configs.handle
 import org.enciyo.agentspawn.di.appModule
 import org.enciyo.agentspawn.features.agent.agentRoute
+import org.enciyo.agentspawn.features.auth.AuthService
+import org.enciyo.agentspawn.features.auth.LinuxUserProvisioner
+import org.enciyo.agentspawn.features.auth.UserContextFactory
+import org.enciyo.agentspawn.features.auth.UserRepository
+import org.enciyo.agentspawn.features.auth.authRoute
+import org.enciyo.agentspawn.features.auth.authenticated
+import org.enciyo.agentspawn.features.auth.sessionAuth
+import org.enciyo.agentspawn.features.auth.usersRoute
 import org.enciyo.agentspawn.features.github.githubRoute
 import org.enciyo.agentspawn.features.mcp.mcpRoute
 import org.enciyo.agentspawn.features.process.processRoute
@@ -45,22 +52,31 @@ fun main(args: Array<String>) {
 suspend fun Application.module() {
     install(Koin) { handle() }
     val appConfig by inject<AppConfig>()
-    configurePlugins(appConfig)
+    configurePlugins()
     configureDatabases(appConfig)
-    configureRouting(appConfig)
+    // Needs the users table, so it runs after migrations
+    inject<AuthService>().value.bootstrapAdmin(appConfig.adminUsername, appConfig.adminPassword)
+    ensureUserAccounts()
+    configureRouting()
     // Needs the database, so it starts after migrations
     inject<WorktreeCleanup>().value.start()
 }
 
-private fun Application.configurePlugins(appConfig: AppConfig) {
+/** Container rebuilds wipe `/etc/passwd` but keep the homes, so every start recreates the users' accounts. */
+private suspend fun Application.ensureUserAccounts() {
+    val users by inject<UserRepository>()
+    val contexts by inject<UserContextFactory>()
+    inject<LinuxUserProvisioner>().value.ensureAll(users.all().map(contexts::of))
+}
+
+internal fun Application.configurePlugins() {
+    val authService by inject<AuthService>()
     install(ContentNegotiation) { handle() }
     install(CORS) { handle() }
     install(RequestValidation) { handle() }
     install(StatusPages) { handle() }
     install(SSE)
-    if (appConfig.isAuthEnable) {
-        install(Authentication) { handle(appConfig) }
-    }
+    install(Authentication) { sessionAuth(authService) }
 }
 
 context(application: Application)
@@ -69,33 +85,12 @@ private fun KoinKtorApplication.handle() {
     modules(application.appModule)
 }
 
-private fun AuthenticationConfig.handle(appConfig: AppConfig) {
-    apiKey {
-        validate { it.takeIf { it == appConfig.apiKey } }
-        challenge { call ->
-            call.respond(
-                HttpStatusCode.Unauthorized,
-                AppError.Unauthorized("You are not authorized to perform this action")
-            )
-        }
-    }
-}
-
-private fun Routing.authenticateIfEnabled(
-    config: AppConfig,
-    block: Route.() -> Unit
-) {
-    when {
-        config.isAuthEnable -> authenticate { block() }
-        else -> block()
-    }
-}
-
-
-private fun Application.configureRouting(appConfig: AppConfig) {
+internal fun Application.configureRouting() {
     routing {
         get("/") { call.respondRedirect("/swagger", permanent = true) }
-        authenticateIfEnabled(appConfig) {
+        authRoute()
+        authenticated {
+            usersRoute()
             shellRoute()
             agentRoute()
             githubRoute()
@@ -134,9 +129,6 @@ private fun Application.configureDatabases(appConfig: AppConfig) {
         .load()
         .migrate()
 
-    Database.connect(
-        url = jdbcUrl,
-        user = user,
-        password = password
-    )
+    // DriverManager skips a null user/password, so credentials inside the connection string still apply
+    Database.connect(getNewConnection = { java.sql.DriverManager.getConnection(jdbcUrl, user, password) })
 }

@@ -252,14 +252,35 @@ Yapılandırma `~/.agentspawn/mcp.json` dosyasında tutulur ve ACP `session/new`
 
 ### Docker Compose ile Hızlı Başlangıç
 
+`docker-compose.yml` dosyasının yanına bir `.env` dosyası oluşturun (git'e eklenmez):
+
+```bash
+DATABASE_URL=postgresql://<kullanıcı>:<şifre>@<sunucu>:5432/<db>?sslmode=require   # DB ekibinden
+ADMIN_USERNAME=admin              # ilk admin, yalnızca hiç kullanıcı yokken oluşturulur
+ADMIN_PASSWORD=<admin şifresi>
+```
+
 ```bash
 docker compose up --build
 ```
 
 Bu komut şunları başlatır:
-- **PostgreSQL** — port `5432`
-- **Sunucu (Ktor API)** — port `8080`
-- **Web Arayüzü (Compose JS)** — port `3000`
+- **Server (Ktor API)** — `8080` portu, harici veritabanına bağlanır
+- **Web UI (Compose JS)** — `3000` portu
+
+Kendi Postgres container'ıyla yerel geliştirme için ayrıca `POSTGRES_PASSWORD` verin ve `DATABASE_URL`'i ona yönlendirin:
+
+```bash
+POSTGRES_PASSWORD=<şifre>
+DATABASE_URL=postgresql://postgresql:<aynı şifre>@postgres:5432/agentspawn
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+Her kullanıcının agent'ları o kullanıcının kendi Linux hesabıyla (`as_u<id>`) çalışır; ev klasörü `/data/users` altında ve yalnızca ona açıktır.
+
 
 ### Manuel Kurulum
 
@@ -278,12 +299,11 @@ Bu komut şunları başlatır:
 |----------|-----------|----------|
 | `PORT` | `8080` | Sunucu portu |
 | `KTOR_ENV` | `development` | Ktor ortamı (`development` / `production`) |
-| `POSTGRES_HOST` | `localhost` | Veritabanı sunucusu |
-| `POSTGRES_PORT` | `5432` | Veritabanı portu |
-| `POSTGRES_DB` | `ktor_tutorial_db` | Veritabanı adı |
-| `POSTGRES_USER` | `postgresql` | Veritabanı kullanıcısı |
-| `POSTGRES_PASSWORD` | `password` | Veritabanı şifresi |
-| `API_KEY` | `default` | API doğrulama anahtarı |
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5432/ktor_tutorial_db?user=postgresql&password=password` (production ve Docker Compose'da zorunlu) | Bağlantı dizesi: `postgresql://kullanıcı:şifre@sunucu:5432/db` ya da `jdbc:postgresql://` URL'i |
+| `DATABASE_USER` / `DATABASE_PASSWORD` | — | Yalnızca bağlantı dizesinde kimlik bilgisi yoksa |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | İlk admin, yalnızca hiç kullanıcı yokken oluşturulur |
+| `USERS_ROOT` | `/data/users` (development'ta `~/.agentspawn-users`) | Kullanıcı ev klasörlerinin üst klasörü |
+| `ISOLATION_ENABLED` | `false` (Docker Compose'da `true`) | Her kullanıcının süreçlerini kendi Linux hesabıyla çalıştırır |
 
 ### Docker (Tekli İmajlar)
 

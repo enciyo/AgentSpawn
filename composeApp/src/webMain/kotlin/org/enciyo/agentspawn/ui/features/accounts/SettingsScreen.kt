@@ -36,10 +36,15 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * Settings pane inside the chat screen: lets a user who already finished
  * onboarding connect more agent providers or change the GitHub account.
+ * It also shows who is signed in (with Log out) and, for admins, the users list.
  */
 @Composable
-fun SettingsScreen(viewModel: AccountsViewModel = koinViewModel()) {
+fun SettingsScreen(
+    viewModel: AccountsViewModel = koinViewModel(),
+    usersViewModel: UsersViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsState()
+    val usersState by usersViewModel.state.collectAsState()
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
     var showCopiedBanner by remember { mutableStateOf(false) }
@@ -48,6 +53,13 @@ fun SettingsScreen(viewModel: AccountsViewModel = koinViewModel()) {
         if (showCopiedBanner) {
             delay(2200.milliseconds)
             showCopiedBanner = false
+        }
+    }
+
+    LaunchedEffect(usersState.notice) {
+        if (usersState.notice != null) {
+            delay(2200.milliseconds)
+            usersViewModel.onNoticeShown()
         }
     }
 
@@ -76,6 +88,9 @@ fun SettingsScreen(viewModel: AccountsViewModel = koinViewModel()) {
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
+            usersState.currentUser?.let { user ->
+                SignedInCard(user = user, onLogout = usersViewModel::onLogout)
+            }
             GithubConnectCard(
                 state = state,
                 onConnect = viewModel::onConnectGithub,
@@ -96,13 +111,37 @@ fun SettingsScreen(viewModel: AccountsViewModel = koinViewModel()) {
                     color = MaterialTheme.colorScheme.error
                 )
             }
+            if (usersState.isAdmin) {
+                UsersCard(
+                    state = usersState,
+                    onUsernameChange = usersViewModel::onNewUsernameChange,
+                    onPasswordChange = usersViewModel::onNewPasswordChange,
+                    onIsAdminChange = usersViewModel::onNewIsAdminChange,
+                    onCreate = usersViewModel::onCreateUser,
+                    onDeleteRequest = usersViewModel::onDeleteRequest,
+                )
+            } else if (usersState.errorMessage != null) {
+                // Admins see their errors inside the Users card
+                Text(
+                    text = usersState.errorMessage.orEmpty(),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
-        if (showCopiedBanner) {
+        val bannerMessage = if (showCopiedBanner) "Copied" else usersState.notice
+        if (bannerMessage != null) {
             ToastBanner(
-                message = "Copied",
+                message = bannerMessage,
                 type = ToastType.Success,
                 modifier = Modifier.align(Alignment.TopEnd).padding(24.dp)
             )
         }
+    }
+    usersState.pendingDelete?.let { user ->
+        DeleteUserDialog(
+            user = user,
+            onConfirm = usersViewModel::onDeleteConfirm,
+            onDismiss = usersViewModel::onDeleteDismiss,
+        )
     }
 }

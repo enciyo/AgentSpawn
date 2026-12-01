@@ -15,4 +15,6 @@ data class Agent(
     val provider: String,
     val status: AgentStatus = AgentStatus.PENDING,
     val lastModel: String,
+    /** Owner of the chat. */
+    val userId: Int,
 )

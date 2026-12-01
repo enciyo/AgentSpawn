@@ -78,8 +78,11 @@ RUN set -eux; \
 # -----------------------------------------------------------------------------
 FROM eclipse-temurin:23-jre AS server
 
+# Each app user gets a Linux account (as_u<id>) and every agent process runs as that account:
+# passwd → useradd/userdel/groupadd/groupdel, util-linux → setpriv, procps → pkill/pgrep.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates curl git bash sqlite3 && \
+    apt-get install -y --no-install-recommends ca-certificates curl git bash sqlite3 \
+      passwd util-linux procps && \
     curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
       -o /usr/share/keyrings/githubcli-archive-keyring.gpg && \
     chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg && \
@@ -87,8 +90,14 @@ RUN apt-get update && \
       > /etc/apt/sources.list.d/github-cli.list && \
     apt-get update && \
     apt-get install -y --no-install-recommends gh && \
-    curl -fsSL https://cursor.com/install | bash && \
     rm -rf /var/lib/apt/lists/*
+
+# Cursor CLI goes to /opt/cursor, not /root (mode 700): user accounts run it with `env -i`,
+# whose PATH only has the system bin directories, so it is linked into /usr/local/bin.
+RUN curl -fsSL https://cursor.com/install | HOME=/opt/cursor bash && \
+    ln -s /opt/cursor/.local/bin/agent /usr/local/bin/agent && \
+    ln -s /opt/cursor/.local/bin/cursor-agent /usr/local/bin/cursor-agent && \
+    chmod -R a+rX /opt/cursor
 
 # Claude Code: `claude` CLI (auth) + Node/npx (ACP adapter runs via npx)
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
@@ -97,12 +106,18 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
     npm cache clean --force && \
     rm -rf /var/lib/apt/lists/*
 
-# Install script: ~/.local/bin (yeni) veya ~/.cursor/bin (eski)
-ENV PATH="/root/.local/bin:/root/.cursor/bin:${PATH}"
 RUN agent --version && claude --version && npx --version
+
+# Parent of the user homes: root-owned 755, so no user account can swap another user's home
+# for a link. The entrypoint re-applies this on every start (a new volume can come up differently).
+RUN mkdir -p /data/users && chmod 755 /data /data/users
 
 WORKDIR /app
 COPY --from=server-builder /app/server/build/install/server /app
+COPY --chmod=755 deploy/server-entrypoint.sh /app/server-entrypoint.sh
+
+ENTRYPOINT ["/app/server-entrypoint.sh"]
+CMD ["/app/bin/server"]
 
 ENV SERVER_PORT=8080
 EXPOSE 8080

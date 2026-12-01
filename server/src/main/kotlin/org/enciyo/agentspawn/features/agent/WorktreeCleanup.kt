@@ -4,10 +4,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.enciyo.agentspawn.api.AgentDto
 import org.enciyo.agentspawn.api.AgentStatus
 import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.Folders
+import org.enciyo.agentspawn.features.auth.UserContextFactory
+import org.enciyo.agentspawn.features.auth.UserRepository
 import org.enciyo.agentspawn.features.github.GithubService
 import java.io.File
 import kotlin.time.Duration
@@ -17,12 +20,15 @@ import kotlin.time.Duration.Companion.hours
 /**
  * Removes a chat's worktree once its PR is older than [retention]. The chat itself stays;
  * a follow-up prompt recreates the worktree from the pushed branch.
+ * Each chat is handled as its owner: the worktree is in the owner's home and only their account may touch it.
  */
 class WorktreeCleanup(
     private val scope: CoroutineScope,
     private val agentRepository: AgentRepository,
     private val githubService: GithubService,
     private val fileCli: FileCli,
+    private val users: UserRepository,
+    private val contexts: UserContextFactory,
     private val retention: Duration = 7.days,
     private val interval: Duration = 1.hours,
 ) {
@@ -39,9 +45,13 @@ class WorktreeCleanup(
 
     suspend fun cleanUp() {
         val cutoff = System.currentTimeMillis() - retention.inWholeMilliseconds
-        agentRepository.prOpenedBefore(cutoff)
-            .filter { it.isRemovable() }
-            .forEach { remove(it) }
+        agentRepository.prOpenedBefore(cutoff).forEach { agent ->
+            // Gone owner: deleting the user normally removes their chats too (cascade)
+            val owner = users.byId(agent.userId) ?: return@forEach
+            withContext(contexts.of(owner)) {
+                if (agent.isRemovable()) remove(agent)
+            }
+        }
     }
 
     private suspend fun AgentDto.isRemovable(): Boolean {

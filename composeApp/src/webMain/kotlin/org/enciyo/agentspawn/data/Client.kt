@@ -30,6 +30,10 @@ import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.AgentStreamEvent
 import org.enciyo.agentspawn.api.ApproveAgentRequest
 import org.enciyo.agentspawn.api.CreateAgentRequest
+import org.enciyo.agentspawn.api.CreateUserRequest
+import org.enciyo.agentspawn.api.LoginRequest
+import org.enciyo.agentspawn.api.LoginResponse
+import org.enciyo.agentspawn.api.UserDto
 import org.enciyo.agentspawn.api.GithubBranchRequest
 import org.enciyo.agentspawn.api.GithubLogin
 import org.enciyo.agentspawn.api.GithubStatus
@@ -40,6 +44,36 @@ import org.enciyo.agentspawn.api.ResumeAgentRequest
 class Client(private val httpClient: HttpClient) {
 
     private val streamJson = Json { ignoreUnknownKeys = true }
+
+    suspend fun login(request: LoginRequest) = fetch<LoginResponse> {
+        httpClient.post("auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun logout() = fetch<Unit> {
+        httpClient.post("auth/logout")
+    }
+
+    suspend fun me() = fetch<UserDto> {
+        httpClient.get("auth/me")
+    }
+
+    suspend fun users() = fetch<List<UserDto>> {
+        httpClient.get("users")
+    }
+
+    suspend fun createUser(request: CreateUserRequest) = fetch<UserDto> {
+        httpClient.post("users") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun deleteUser(id: Int) = fetch<Unit> {
+        httpClient.delete("users/$id")
+    }
 
     suspend fun listAgents(provider: AgentProvider) = fetch<List<AgentDto>> {
         httpClient.get("agents/list") {

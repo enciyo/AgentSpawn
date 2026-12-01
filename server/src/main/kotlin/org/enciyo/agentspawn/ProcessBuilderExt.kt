@@ -5,28 +5,38 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.Json
 import org.enciyo.agentspawn.api.ShellResult
+import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.SqlLiteCli
+import org.enciyo.agentspawn.cli.destroyTree
+import org.enciyo.agentspawn.features.auth.UserContext
 import org.postgresql.core.SqlCommand
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-// Never logged: sqlite output is noise; `gh auth token` prints the GitHub access token itself
-private val ignoreOutputCommandsForPrint = setOf(SqlLiteCli.TAG, "auth token")
+// Never logged: sqlite output is noise; `gh auth token` prints the GitHub access token itself;
+// mcp.json holds the tokens of the user's MCP servers
+private val ignoreOutputCommandsForPrint = setOf(SqlLiteCli.TAG, "auth token", "mcp.json")
+
+/** Feeds stdin without holding up the caller; it ends once the process has read it or has died. */
+private val stdinWriters = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
 suspend fun String.exec(
+    launcher: ProcessLauncher,
+    user: UserContext?,
     timeout: Long = -1,
     interruptible: Boolean = true,
     workingDir: String = ".",
     env: Map<String, String> = emptyMap(),
+    stdin: String? = null,
 ) = runCatching {
-    val process = startShellProcess(trim(), workingDir, env)
+    val process = launcher.start(user, trim(), workingDir, env)
+    if (stdin != null) stdinWriters.launch { process.writeStdin(stdin) }
     try {
         withContext(Dispatchers.IO) {
             collectProcessOutput(process, timeout, interruptible)
         }
     } catch (e: CancellationException) {
-        process.destroy()
-        if (process.isAlive) process.destroyForcibly()
+        process.destroyTree()
         throw e
     }
 }
@@ -49,6 +59,7 @@ suspend fun String.exec(
 
 private const val DEFAULT_TIMEOUT_SECONDS = 500L
 private const val BACKGROUND_TTL_MS = 5 * 60_000L
+private const val READERS_DRAIN_TIMEOUT_MS = 5_000L
 
 @OptIn(DelicateCoroutinesApi::class)
 private suspend fun collectProcessOutput(process: Process, timeoutMs: Long, interruptible: Boolean): ShellResult {
@@ -100,30 +111,30 @@ private fun scheduleBackgroundCleanup(
             println("[BackgroundProcess] PID=${process.pid()} exitCode=${process.exitValue()} — completed")
         } else {
             println("[BackgroundProcess] PID=${process.pid()} — TTL expired, destroying")
-            process.destroyForcibly()
+            process.destroyTree()
         }
         closeStreamsAndJoin(process, outJob, errJob)
         readerScope.cancel()
     }
 }
 
+/** Writes [input] and closes stdin, so the command sees end of input; a process that exits unread drops it. */
+private fun Process.writeStdin(input: String) {
+    runCatching { outputStream.use { it.write(input.toByteArray()) } }
+}
+
+/**
+ * Lets the readers drain what the process wrote before it exited, then closes the streams.
+ *
+ * Example: `cat mcp.json` exits while the end of the file still waits in the pipe; closing right away
+ * dropped it, and the read came back short or empty. The wait is bounded because a background child
+ * (`cmd &`) can keep the pipe open long after the process itself exited.
+ */
 private suspend fun closeStreamsAndJoin(process: Process, outJob: Job, errJob: Job) {
+    withTimeoutOrNull(READERS_DRAIN_TIMEOUT_MS) { joinAll(outJob, errJob) }
     runCatching { process.inputStream.close() }
     runCatching { process.errorStream.close() }
     joinAll(outJob, errJob)
-}
-
-private fun startShellProcess(
-    command: String,
-    workingDir: String = ".",
-    env: Map<String, String> = emptyMap(),
-): Process {
-    val builder = ProcessBuilder("sh", "-c", command)
-        .directory(java.io.File(workingDir))
-        .redirectOutput(ProcessBuilder.Redirect.PIPE)
-        .redirectError(ProcessBuilder.Redirect.PIPE)
-    if (env.isNotEmpty()) builder.environment().putAll(env)
-    return builder.start()
 }
 
 private suspend fun streamToChannel(stream: InputStream, ch: Channel<String>) {
@@ -153,7 +164,7 @@ private suspend fun waitWithTimeout(process: Process, timeoutMs: Long, interrupt
         }
     }
     if (exitCode == null && interruptible) {
-        process.destroyForcibly()
+        process.destroyTree()
     }
     return exitCode to (exitCode == null)
 }

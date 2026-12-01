@@ -3,6 +3,7 @@ package org.enciyo.agentspawn.configs
 import io.ktor.server.plugins.requestvalidation.RequestValidationConfig
 import io.ktor.server.plugins.requestvalidation.ValidationResult
 import org.enciyo.agentspawn.api.CreateAgentRequest
+import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.RunShellRequest
 import org.enciyo.agentspawn.api.UpsertMcpServerRequest
 
@@ -30,4 +31,16 @@ fun RequestValidationConfig.handle() {
             else -> ValidationResult.Valid
         }
     }
+    validate<CreateUserRequest> { request ->
+        when {
+            !USERNAME_PATTERN.matches(request.username) ->
+                ValidationResult.Invalid("Username must be 3-32 characters of a-z, 0-9, '_', '.' or '-'")
+            request.password.length < MIN_PASSWORD_LENGTH ->
+                ValidationResult.Invalid("Password must be at least $MIN_PASSWORD_LENGTH characters")
+            else -> ValidationResult.Valid
+        }
+    }
 }
+
+private val USERNAME_PATTERN = Regex("^[a-z0-9_.-]{3,32}$")
+private const val MIN_PASSWORD_LENGTH = 8

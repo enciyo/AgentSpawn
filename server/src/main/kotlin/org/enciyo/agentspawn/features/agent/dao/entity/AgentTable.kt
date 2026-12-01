@@ -1,5 +1,7 @@
 package org.enciyo.agentspawn.features.agent.dao.entity
 
+import org.enciyo.agentspawn.features.auth.dao.UserTable
+import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
 
 
@@ -20,4 +22,8 @@ object AgentTable : IntIdTable("agent") {
 
     /** Epoch millis when the PR was last opened or updated; the worktree is removed 7 days later. */
     val prOpenedAt = long("prOpenedAt").nullable()
+
+    /** Owner of the chat. */
+    val userId = integer("userId")
+        .references(UserTable.id, onDelete = ReferenceOption.CASCADE)
 }

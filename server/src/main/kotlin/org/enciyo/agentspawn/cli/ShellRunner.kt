@@ -11,6 +11,8 @@ interface ShellRunner {
         workingDir: String = "",
         interruptible: Boolean = true,
         env: Map<String, String> = emptyMap(),
+        /** Written to the command's stdin, so content such as a config with tokens never shows in argv. */
+        stdin: String? = null,
     ): Either<AppError, ShellResult>
 
     suspend fun runSyncCommand(

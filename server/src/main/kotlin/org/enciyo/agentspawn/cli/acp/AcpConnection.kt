@@ -19,7 +19,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import org.enciyo.agentspawn.api.acp.SessionUpdate
-import java.io.File
+import org.enciyo.agentspawn.cli.ProcessLauncher
+import org.enciyo.agentspawn.features.auth.UserContext
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -151,14 +152,15 @@ class AcpConnection private constructor(
             explicitNulls = false
         }
 
+        /** Starts [command] for [user]; the caller resolves [user] because reader coroutines run outside its context. */
         fun start(
+            launcher: ProcessLauncher,
+            user: UserContext?,
             command: String,
             workingDir: String,
             onUpdate: suspend (SessionUpdate) -> Unit = {},
         ): AcpConnection {
-            val process = ProcessBuilder("sh", "-c", command)
-                .directory(File(workingDir))
-                .start()
+            val process = launcher.start(user, command, workingDir)
             println("[ACP] started: $command (cwd=$workingDir, pid=${process.pid()})")
             return AcpConnection(process, onUpdate).also { it.startReading() }
         }

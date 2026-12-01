@@ -17,6 +17,7 @@ import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.cli.Folders
 import org.enciyo.agentspawn.cli.GitCli
 import org.enciyo.agentspawn.cli.GitHubCli
+import org.enciyo.agentspawn.features.auth.currentUser
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
@@ -27,15 +28,16 @@ class GithubService(
     private val gitHubCli: GitHubCli,
 ) {
 
-    private val repoSearchCache = TtlCache<Pair<String, Int>, List<String>>(2.minutes)
-    private val branchCache = TtlCache<String, List<String>>(2.minutes)
+    // Each user has its own GitHub account, so caches are keyed by user id (or by the user's absolute repo dir)
+    private val repoSearchCache = TtlCache<Triple<Int, String, Int>, List<String>>(2.minutes)
+    private val branchCache = TtlCache<Pair<Int, String>, List<String>>(2.minutes)
     private val repoLocks = ConcurrentHashMap<String, Mutex>()
 
     // Chats opened back to back on the same repo reuse one fetch
     private val fetchCache = TtlCache<String, Unit>(1.minutes)
 
-    // "user:<login> org:<a> org:<b>" search qualifier; the account rarely changes
-    private val searchOwnersCache = TtlCache<Unit, String>(30.minutes)
+    // "user:<login> org:<a> org:<b>" search qualifier per user id; the account rarely changes
+    private val searchOwnersCache = TtlCache<Int, String>(30.minutes)
 
     companion object {
         private val ONE_TIME_CODE_REGEX = Regex("""one-time code:\s*([A-Z0-9-]+)""", RegexOption.IGNORE_CASE)
@@ -56,16 +58,18 @@ class GithubService(
         repoUrl: String,
     ) = either {
         val repoFolder = Folders.getRepoFolder(repoUrl)
+        // Same folder for the shell, but a different clone per user: "~" is each user's home
+        val repoDir = Folders.getRepoDir(repoUrl)
         // Concurrent chats on the same repo must not clone/fetch into the same folder at once
-        repoLocks.computeIfAbsent(repoFolder) { Mutex() }.withLock {
-            if (File(Folders.getRepoDir(repoUrl), ".git").exists()) {
-                fetchCache.getOrLoad(repoFolder) {
+        repoLocks.computeIfAbsent(repoDir) { Mutex() }.withLock {
+            if (File(repoDir, ".git").exists()) {
+                fetchCache.getOrLoad(repoDir) {
                     either { ensureSuccess(gitCli.fetch(workSpace = repoFolder).bind(), "git fetch failed: $repoUrl") }
                         .map { }
                 }.bind()
             } else {
                 ensureSuccess(gitHubCli.clone(repoUrl, repoFolder).bind(), "Clone failed: $repoUrl")
-                fetchCache.put(repoFolder, Unit)
+                fetchCache.put(repoDir, Unit)
             }
             val worktree = gitCli.addWorktree(path = Folders.getProjectFolder(id), workSpace = repoFolder).bind()
             ensureSuccess(worktree, "git worktree add failed: $repoUrl")
@@ -157,7 +161,7 @@ class GithubService(
     }
 
     suspend fun login() = either {
-        searchOwnersCache.invalidate(Unit)
+        searchOwnersCache.invalidate(currentUser().userId)
         val login = gitHubCli.login().bind()
         val output = listOf(login.output, login.error).filter { it.isNotBlank() }.joinToString("\n")
         val code = ONE_TIME_CODE_REGEX.find(output)?.groupValues?.get(1).orEmpty()
@@ -172,7 +176,7 @@ class GithubService(
     }
 
     suspend fun logout() = either {
-        searchOwnersCache.invalidate(Unit)
+        searchOwnersCache.invalidate(currentUser().userId)
         val status = status().bind()
         status.forEach {
             gitHubCli.logout(it.name).bind()
@@ -187,7 +191,7 @@ class GithubService(
     }
 
     /** Each search makes 3 GitHub API calls (user, orgs, search; search limit is 30/min); results are cached briefly. */
-    suspend fun searchRepos(key: String, limit: Int) = repoSearchCache.getOrLoad(key to limit) {
+    suspend fun searchRepos(key: String, limit: Int) = repoSearchCache.getOrLoad(Triple(currentUser().userId, key, limit)) {
         either {
             val owners = searchOwners().bind()
             val repositories = gitHubCli.searchRepos(key, limit, owners).bind()
@@ -196,7 +200,7 @@ class GithubService(
         }
     }
 
-    private suspend fun searchOwners() = searchOwnersCache.getOrLoad(Unit) {
+    private suspend fun searchOwners() = searchOwnersCache.getOrLoad(currentUser().userId) {
         either {
             val user = ensureSuccess(gitHubCli.userLogin().bind(), "GitHub user lookup failed").output.trim()
             val orgs = ensureSuccess(gitHubCli.orgQualifiers().bind(), "GitHub org lookup failed").output.trim()
@@ -209,7 +213,7 @@ class GithubService(
         key: String,
         repo: String,
     ) = either {
-        val branches = branchCache.getOrLoad(repo) {
+        val branches = branchCache.getOrLoad(currentUser().userId to repo) {
             either {
                 val result = gitHubCli.searchBranch(search = "", repo = repo).bind()
                 // Don't cache a failed result (e.g. auth/network) as an empty list

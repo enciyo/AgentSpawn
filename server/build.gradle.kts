@@ -48,7 +48,6 @@ dependencies {
     implementation(libs.ktor.redoc)
     implementation(libs.ktor.requestValidation)
     implementation(libs.ktor.auth)
-    implementation(libs.ktor.authApiKey)
     implementation(libs.ktor.hostCommon)
     implementation(libs.ktor.statusPages)
     implementation(libs.ktor.serverSse)
@@ -57,6 +56,13 @@ dependencies {
 
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.kotlin.testJunit)
+}
+
+tasks.test {
+    // The OpenAPI route writes its HTML docs to ./docs at startup; run tests elsewhere so they leave server/docs alone
+    val testWorkDir = layout.buildDirectory.dir("test-workdir").get().asFile
+    workingDir = testWorkDir
+    doFirst { testWorkDir.mkdirs() }
 }
 
 ktor {

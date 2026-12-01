@@ -6,6 +6,7 @@ import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.cli.Cli
 import org.enciyo.agentspawn.cli.Command
 import org.enciyo.agentspawn.cli.FileCli
+import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.acp.AcpAgent
 import org.enciyo.agentspawn.cli.agent.AgentCli
@@ -13,12 +14,13 @@ import org.enciyo.agentspawn.cli.agent.AgentCli
 class CursorCli(
     shellRunner: ShellRunner,
     val fileCli: FileCli,
+    launcher: ProcessLauncher,
 ) : Cli(shellRunner), AgentCli {
 
     override val program = Command.default("agent")
 
     // MCP servers are read from Cursor's own ~/.cursor/mcp.json (McpService writes there too)
-    override val acp = AcpAgent(command = "agent acp")
+    override val acp = AcpAgent(command = "agent acp", launcher = launcher)
 
     private object Commands {
         object Login : Command("login")
