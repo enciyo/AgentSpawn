@@ -16,9 +16,10 @@ import org.enciyo.agentspawn.toHttpStatus
 @ExperimentalSerializationApi
 fun StatusPagesConfig.handle() {
     exception<RequestValidationException> { call, cause ->
+        // Only the reasons: the exception message embeds the whole request, e.g. a new user's password
         call.respond(
             HttpStatusCode.BadRequest,
-            AppError.Validation(message = cause.message ?: "Validation error"),
+            AppError.Validation(message = cause.reasons.joinToString("; ").ifEmpty { "Validation error" }),
         )
     }
     exception<BadRequestException> { call, cause ->

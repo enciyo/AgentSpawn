@@ -6,7 +6,10 @@ import kotlinx.serialization.Serializable
 data class LoginRequest(
     val username: String,
     val password: String,
-)
+) {
+    /** Never prints the password, so it cannot end up in a log or an error message. */
+    override fun toString() = "LoginRequest(username=$username, password=***)"
+}
 
 @Serializable
 data class LoginResponse(
@@ -27,4 +30,7 @@ data class CreateUserRequest(
     val username: String,
     val password: String,
     val isAdmin: Boolean = false,
-)
+) {
+    /** Never prints the password, so it cannot end up in a log or an error message. */
+    override fun toString() = "CreateUserRequest(username=$username, password=***, isAdmin=$isAdmin)"
+}

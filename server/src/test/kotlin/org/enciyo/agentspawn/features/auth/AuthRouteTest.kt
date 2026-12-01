@@ -20,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.ErrorResponse
+import org.enciyo.agentspawn.api.LoginRequest
 import org.enciyo.agentspawn.api.LoginResponse
 import org.enciyo.agentspawn.api.UserDto
 import org.enciyo.agentspawn.configurePlugins
@@ -28,6 +29,7 @@ import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class AuthRouteTest {
 
@@ -142,6 +144,27 @@ class AuthRouteTest {
             assertEquals(HttpStatusCode.BadRequest, response.status, body)
         }
         assertEquals(2, fixture.users.rows.size)
+    }
+
+    @Test
+    fun `rejected create user never echoes the password`() = authTest {
+        val token = login("admin", ADMIN_PASSWORD)
+
+        val response = client.post("/users") {
+            bearerAuth(token)
+            jsonBody("""{"username":"Ayse Kaya","password":"Secret-Pass-42"}""")
+        }
+
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        val body = response.bodyAsText()
+        assertFalse("Secret-Pass-42" in body, body)
+        assertEquals("Username must be 3-32 characters of a-z, 0-9, '_', '.' or '-'", json.decodeFromString<ErrorResponse>(body).message)
+    }
+
+    @Test
+    fun `auth requests never print their password`() {
+        assertFalse("Secret-Pass-42" in LoginRequest("ayse", "Secret-Pass-42").toString())
+        assertFalse("Secret-Pass-42" in CreateUserRequest("ayse", "Secret-Pass-42").toString())
     }
 
     @Test
