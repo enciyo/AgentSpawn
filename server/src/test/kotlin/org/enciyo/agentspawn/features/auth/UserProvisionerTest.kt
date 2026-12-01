@@ -25,8 +25,8 @@ class UserProvisionerTest {
                 "id -u as_u4 >/dev/null 2>&1 || useradd --uid 10004 --gid 10004 --no-create-home " +
                     "--home-dir '/data/users/4' --shell /bin/sh as_u4",
                 "mkdir -p '/data/users/4' && chown 10004:10004 '/data/users/4' && chmod 700 '/data/users/4'",
-                "setpriv --reuid=10004 --regid=10004 --clear-groups --no-new-privs --inh-caps=-all -- " +
-                    "env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin " +
+                "env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin " +
+                    "/usr/bin/setpriv --reuid=10004 --regid=10004 --clear-groups --no-new-privs --inh-caps=-all -- " +
                     "sh -c 'mkdir -p \"\$1\" && chmod 700 \"\$1\"' _ '/data/users/4/tmp'",
             ),
             shell.commands,
@@ -39,9 +39,11 @@ class UserProvisionerTest {
         // environment of its own processes
         provisioner().ensure(ayse)
 
-        val asUser = shell.commands.filter { it.startsWith("setpriv --reuid=10004 ") }
+        // `env -i` comes before setpriv: once setpriv drops to the user's uid, the program it starts is
+        // readable by the user, so setpriv itself must already run without the server's environment
+        val asUser = shell.commands.filter { "setpriv --reuid=10004 " in it }
         assertTrue(asUser.isNotEmpty())
-        assertTrue(asUser.all { " -- env -i " in it }, asUser.toString())
+        assertTrue(asUser.all { it.startsWith("env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/setpriv ") }, asUser.toString())
     }
 
     @Test
@@ -50,7 +52,7 @@ class UserProvisionerTest {
         // a root chown or chmod through that link would hand them the target
         provisioner().ensure(ayse)
 
-        val asRoot = shell.commands.filterNot { it.startsWith("setpriv --reuid=10004 ") }
+        val asRoot = shell.commands.filterNot { "setpriv --reuid=10004 " in it }
         assertTrue(asRoot.none { "/data/users/4/" in it }, asRoot.toString())
     }
 

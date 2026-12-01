@@ -12,8 +12,8 @@ class ProcessLauncherTest {
         val argv = ProcessLauncher(true).command(user(id = 3, home = "/data/users/3"), "gh auth status")
         assertEquals(
             listOf(
-                "setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--",
-                "env", "-i",
+                "/usr/bin/setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--",
+                "/usr/bin/env", "-i",
             ),
             argv.take(9),
         )
@@ -28,8 +28,8 @@ class ProcessLauncherTest {
         val argv = ProcessLauncher(true).command(user(id = 3, home = "/data/users/3"), "gh auth login", mapOf("BROWSER" to "true"))
         assertEquals(
             listOf(
-                "setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--",
-                "env", "-i", "HOME=/data/users/3", "USER=as_u3",
+                "/usr/bin/setpriv", "--reuid=10003", "--regid=10003", "--clear-groups", "--no-new-privs", "--inh-caps=-all", "--",
+                "/usr/bin/env", "-i", "HOME=/data/users/3", "USER=as_u3",
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8",
                 "TMPDIR=/data/users/3/tmp",
                 "BROWSER=true",
@@ -37,6 +37,20 @@ class ProcessLauncherTest {
             ),
             argv,
         )
+    }
+
+    @Test
+    fun `isolated start passes no server environment to setpriv`() {
+        // setpriv, and the `env` it starts after dropping to the user's uid, would otherwise hold the server's
+        // POSTGRES_PASSWORD and ADMIN_PASSWORD, readable by the user in /proc/<pid>/environ
+        val builder = ProcessLauncher(true).processBuilder(
+            user = user(id = 3, home = "/data/users/3"),
+            command = "gh auth status",
+            workingDir = ".",
+            env = mapOf("BROWSER" to "true"),
+        )
+
+        assertEquals(emptyMap(), builder.environment())
     }
 
     @Test
