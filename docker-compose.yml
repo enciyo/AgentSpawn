@@ -33,9 +33,17 @@ services:
     command: ["/app/bin/server"]
     ports:
       - "8080:8080"
+    # Isolation: each app user's agents run as their own Linux account (as_u<id>) with a private
+    # home (mode 700) under /data/users, so one user's agent cannot read another user's files (logins, tokens).
+    # No docker.sock is mounted. Server logs go to stdout (docker logs), not to a file in the container.
+    #
+    # Known limit: /proc cannot be remounted with hidepid=2 here. Docker's default capabilities
+    # deny the remount ("mount: /proc: permission denied"); it needs CAP_SYS_ADMIN, which would
+    # weaken the container far more than it helps. So users can list each other's processes and
+    # their argv (/proc/<pid>/cmdline), but not their environment or open files. That is why
+    # secrets are never passed in argv or env.
     environment:
-      # development: auth kapalı (tarayıcıdan swagger rahat açılır)
-      # production: API key gerekir (header: X-Api-Key)
+      # Picks application-<env>.conf; development keeps the default database settings
       KTOR_ENV: development
       PORT: "8080"
       SERVER_PORT: "8080"
@@ -44,18 +52,23 @@ services:
       POSTGRES_DB: ktor_tutorial_db
       POSTGRES_USER: postgresql
       POSTGRES_PASSWORD: password
-      # Claude keeps .claude.json in this folder too, so one volume holds its whole login
-      CLAUDE_CONFIG_DIR: /root/.claude
       # KTOR_ENV development would otherwise keep the user homes under $HOME
       USERS_ROOT: /data/users
-    # Logins and agent workspaces survive container rebuilds.
-    # /root itself is not a volume: the Cursor CLI lives in /root/.local and must update with the image.
+      ISOLATION_ENABLED: "true"
+      # First admin, created only while there are no users. Set both in .env (never committed);
+      # they can be removed again once the admin exists.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
-      - agent_config:/root/.config          # gh + cursor auth
-      - cursor_home:/root/.cursor           # cursor cli-config / mcp.json
-      - claude_home:/root/.claude           # claude credentials + .claude.json
-      - agentspawn_home:/root/.agentspawn   # MCP servers
-      - projects:/root/projects             # agent workspaces (history needs them)
+      # User homes: logins, MCP servers, repository clones and agent workspaces of every user.
+      - users_home:/data/users
+      # Single-user data from before multi-user, kept read-only for one release so
+      # scripts/migrate-root-to-admin.sh can copy it into the admin's home. Remove afterwards.
+      - agent_config:/root/.config:ro          # gh + cursor auth
+      - cursor_home:/root/.cursor:ro           # cursor cli-config / mcp.json
+      - claude_home:/root/.claude:ro           # claude credentials + .claude.json
+      - agentspawn_home:/root/.agentspawn:ro   # MCP servers
+      - projects:/root/projects:ro             # agent workspaces (history needs them)
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,3 +97,4 @@ volumes:
   claude_home:
   agentspawn_home:
   projects:
+  users_home:
