@@ -29,6 +29,11 @@ class GithubService(
     }
 
 
+    /** Empty workspace for "start from scratch" chats; git keeps diff/changelist working. */
+    suspend fun initScratch(id: String) = either {
+        gitCli.init(workSpace = Folders.getProjectFolder(id)).bind()
+    }
+
     suspend fun clone(
         id: String,
         repoUrl: String,

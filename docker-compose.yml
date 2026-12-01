@@ -28,6 +28,8 @@ services:
       target: server
     image: agentspawn:server
     container_name: agentspawn-server
+    # tini as PID 1 reaps finished agent/CLI processes; the JVM as PID 1 left them as zombies
+    init: true
     command: ["/app/bin/server"]
     ports:
       - "8080:8080"
@@ -42,6 +44,16 @@ services:
       POSTGRES_DB: ktor_tutorial_db
       POSTGRES_USER: postgresql
       POSTGRES_PASSWORD: password
+      # Claude keeps .claude.json in this folder too, so one volume holds its whole login
+      CLAUDE_CONFIG_DIR: /root/.claude
+    # Logins and agent workspaces survive container rebuilds.
+    # /root itself is not a volume: the Cursor CLI lives in /root/.local and must update with the image.
+    volumes:
+      - agent_config:/root/.config          # gh + cursor auth
+      - cursor_home:/root/.cursor           # cursor cli-config / mcp.json
+      - claude_home:/root/.claude           # claude credentials + .claude.json
+      - agentspawn_home:/root/.agentspawn   # MCP servers
+      - projects:/root/projects             # agent workspaces (history needs them)
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,3 +77,8 @@ services:
 
 volumes:
   postgres_data:
+  agent_config:
+  cursor_home:
+  claude_home:
+  agentspawn_home:
+  projects:

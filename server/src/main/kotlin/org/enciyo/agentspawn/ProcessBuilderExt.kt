@@ -10,7 +10,8 @@ import org.postgresql.core.SqlCommand
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-private val ignoreOutputCommandsForPrint = setOf(SqlLiteCli.TAG)
+// Never logged: sqlite output is noise; `gh auth token` prints the GitHub access token itself
+private val ignoreOutputCommandsForPrint = setOf(SqlLiteCli.TAG, "auth token")
 
 suspend fun String.exec(
     timeout: Long = -1,

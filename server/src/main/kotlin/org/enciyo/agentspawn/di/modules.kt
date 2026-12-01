@@ -21,6 +21,8 @@ import org.enciyo.agentspawn.features.agent.AgentService
 import org.enciyo.agentspawn.features.agent.AgentStreamHub
 import org.enciyo.agentspawn.features.github.GithubService
 import org.enciyo.agentspawn.features.mcp.McpService
+import org.enciyo.agentspawn.features.process.ProcessService
+import org.enciyo.agentspawn.features.process.SystemStatsService
 import org.enciyo.agentspawn.features.shell.ShellService
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.bind
@@ -46,6 +48,8 @@ val Application.appModule
             singleOf(::AgentStreamHub)
             singleOf(::GithubService)
             singleOf(::McpService)
+            singleOf(::ProcessService)
+            singleOf(::SystemStatsService)
 
             singleOf(::AgentRepositoryImpl) bind AgentRepository::class
             singleOf(::DefaultAgentProviderFactory) bind AgentProviderFactory::class

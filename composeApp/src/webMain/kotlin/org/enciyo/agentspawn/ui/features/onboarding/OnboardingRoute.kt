@@ -1,30 +1,15 @@
 package org.enciyo.agentspawn.ui.features.onboarding
 
+import org.enciyo.agentspawn.ui.design.AppPrimaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -44,22 +28,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.enciyo.agentspawn.ui.features.components.ToastBanner
-import org.enciyo.agentspawn.ui.features.components.ProviderAvailability
-import org.enciyo.agentspawn.ui.features.components.ProviderList
-import org.enciyo.agentspawn.ui.features.components.ProviderListItem
 import org.enciyo.agentspawn.ui.features.components.ToastType
-import org.enciyo.agentspawn.ui.features.splash.SplashEvent
+import org.enciyo.agentspawn.ui.features.accounts.AccountProviderList
+import org.enciyo.agentspawn.ui.features.accounts.AccountsEvent
 import org.enciyo.agentspawn.api.AgentProvider
-import org.enciyo.agentspawn.ui.features.chat.ProviderCatalog
-import org.enciyo.agentspawn.ui.features.splash.SplashUiState
-import org.enciyo.agentspawn.ui.features.splash.SplashViewModel
+import org.enciyo.agentspawn.ui.features.accounts.AccountsUiState
+import org.enciyo.agentspawn.ui.features.accounts.AccountsViewModel
+import org.enciyo.agentspawn.ui.features.accounts.GithubConnectCard
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun OnboardingRoute(
     onNavigateChat: () -> Unit,
-    viewModel: SplashViewModel = koinViewModel(),
+    viewModel: AccountsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val uriHandler = LocalUriHandler.current
@@ -77,8 +59,8 @@ fun OnboardingRoute(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is SplashEvent.OpenLoginUrl -> uriHandler.openUri(event.url)
-                is SplashEvent.NavigateToChat -> onNavigateChat()
+                is AccountsEvent.OpenLoginUrl -> uriHandler.openUri(event.url)
+                is AccountsEvent.NavigateToChat -> onNavigateChat()
             }
         }
     }
@@ -91,6 +73,7 @@ fun OnboardingRoute(
             ProvidersOnboardingScreen(
                 state = state,
                 onConnect = viewModel::onProviderToggle,
+                onSubmitLoginCode = viewModel::onSubmitLoginCode,
                 onContinue = onNavigateChat
             )
         } else Column(
@@ -113,106 +96,15 @@ fun OnboardingRoute(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = if (state.isGithubConnected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Column {
-                            Text(
-                                text = if (state.isGithubConnected) "GitHub connected"
-                                else "Connect your GitHub account",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = if (state.isGithubConnected) "Your account is ready to use."
-                                else "Authorize access using GitHub's secure device sign-in.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (!state.isGithubConnected && state.githubState.code.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { viewModel.onOpenGithubLoginPage(true) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = Color.Black
-                                )
-                            ) {
-                                Text("Open GitHub")
-                            }
-                            Text(
-                                text = "Enter this one-time code on GitHub",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            SelectionContainer {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = state.githubState.code,
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            clipboardManager.setText(AnnotatedString(state.githubState.code))
-                                            showCopiedBanner = true
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.ContentCopy,
-                                            contentDescription = "Copy code"
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Button(
-                        onClick = viewModel::onConnectGithub,
-                        enabled = !state.githubState.isLoading,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) {
-                        if (state.githubState.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Text(if (state.isGithubConnected) "Disconnect GitHub" else "Continue with GitHub")
-                    }
-                    Text(
-                        text = "You'll confirm the connection on GitHub with a one-time code. AgentSpawn never asks for your GitHub password.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            GithubConnectCard(
+                state = state,
+                onConnect = viewModel::onConnectGithub,
+                onOpenLoginPage = { viewModel.onOpenGithubLoginPage(true) },
+                onCopyCode = { code ->
+                    clipboardManager.setText(AnnotatedString(code))
+                    showCopiedBanner = true
                 }
-            }
+            )
             if (state.errorMessage != null) {
                 Text(
                     text = state.errorMessage.orEmpty(),
@@ -220,9 +112,7 @@ fun OnboardingRoute(
                 )
             }
             if (state.isGithubConnected) {
-                Button(onClick = { showingProviders = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Continue")
-                }
+                AppPrimaryButton(text = "Continue", onClick = { showingProviders = true }, modifier = Modifier.fillMaxWidth())
             }
         }
         if (showCopiedBanner) {
@@ -237,8 +127,9 @@ fun OnboardingRoute(
 
 @Composable
 private fun ProvidersOnboardingScreen(
-    state: SplashUiState,
+    state: AccountsUiState,
     onConnect: (AgentProvider) -> Unit,
+    onSubmitLoginCode: (AgentProvider, String) -> Unit,
     onContinue: () -> Unit,
 ) {
     Column(
@@ -260,38 +151,12 @@ private fun ProvidersOnboardingScreen(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        ProviderList(
-            items = ProviderCatalog.all.map { info ->
-                val provider = info.agentProvider
-                if (provider == null) {
-                    ProviderListItem(
-                        id = info.id,
-                        name = info.displayName,
-                        actionLabel = "Coming Soon",
-                        availability = ProviderAvailability.ComingSoon
-                    )
-                } else {
-                    val providerState = state.provider(provider)
-                    ProviderListItem(
-                        id = info.id,
-                        name = info.displayName,
-                        actionLabel = if (providerState.isLoggedIn) "Disconnect" else "Connect",
-                        subtitle = providerState.loggedMail,
-                        isLoading = providerState.isLoading
-                    )
-                }
-            },
-            onAction = { item ->
-                ProviderCatalog.byId(item.id)?.agentProvider?.let(onConnect)
-            }
-        )
+        AccountProviderList(state = state, onConnect = onConnect, onSubmitLoginCode = onSubmitLoginCode)
         if (state.errorMessage != null) {
             Text(text = state.errorMessage, color = MaterialTheme.colorScheme.error)
         }
         if (state.isLoggedIn) {
-            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-                Text("Continue")
-            }
+            AppPrimaryButton(text = "Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth())
         }
     }
 }

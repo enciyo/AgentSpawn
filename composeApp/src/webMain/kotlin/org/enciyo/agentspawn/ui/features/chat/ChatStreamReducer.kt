@@ -26,7 +26,7 @@ internal data class ChatTranscript(
         /** Location of a ToolCall part; replaced in place when its title/input is updated later. */
         val message: Int,
         val part: Int,
-        val finished: Boolean = false,
+        val result: String? = null,
     )
 
     fun reduce(update: SessionUpdate): ChatTranscript = when (update) {
@@ -58,7 +58,7 @@ internal data class ChatTranscript(
                     title = update.title ?: tool.title,
                     args = update.rawInput?.toArgs()?.takeIf { it != "{}" } ?: tool.args,
                 )
-                replacePart(updated.message, updated.part, ContentPart.ToolCall(updated.title, updated.args))
+                replacePart(updated.message, updated.part, ContentPart.ToolCall(updated.title, updated.args, updated.result))
                     .copy(tools = tools + (update.toolCallId to updated))
                     .finishIfDone(update.toolCallId, update.status, update.content, update.rawOutput)
             }
@@ -73,7 +73,7 @@ internal data class ChatTranscript(
         )
     }
 
-    /** Once a tool has completed or failed, appends its result once as a TOOL message. */
+    /** Once a tool has completed or failed, writes its output into the same ToolCall part (command + output render as one block). */
     private fun finishIfDone(
         id: String,
         status: ToolCallStatus?,
@@ -81,13 +81,12 @@ internal data class ChatTranscript(
         rawOutput: JsonElement?,
     ): ChatTranscript {
         val tool = tools[id] ?: return this
-        if (tool.finished || (status != ToolCallStatus.COMPLETED && status != ToolCallStatus.FAILED)) return this
+        if (tool.result != null || (status != ToolCallStatus.COMPLETED && status != ToolCallStatus.FAILED)) return this
         val result = content.orEmpty().mapNotNull { it.toText() }.joinToString("\n")
             .ifBlank { rawOutput.toResult() }
-        return copy(
-            messages = messages + AgentMessageDto(Role.TOOL, listOf(ContentPart.ToolResult(tool.title, result))),
-            tools = tools + (id to tool.copy(finished = true)),
-        )
+        val finished = tool.copy(result = result)
+        return replacePart(tool.message, tool.part, ContentPart.ToolCall(tool.title, tool.args, result))
+            .copy(tools = tools + (id to finished))
     }
 
     /** Appends the text to the last message if it has the same role and its last part is the same type; otherwise null. */

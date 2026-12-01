@@ -4,11 +4,11 @@ androidx-lifecycle = "2.9.6"
 androidx-navigation = "2.9.2"
 composeMultiplatform = "1.10.3"
 junit = "4.13.2"
-kotlin = "2.3.0"
-ktor = "3.4.0"
+kotlin = "2.3.20"
+ktor = "3.4.3"
 logback = "1.5.24"
 material3 = "1.10.0-alpha05"
-koin-bom = "4.2.0-RC1"
+koin-bom = "4.2.0"
 koin = "4.2.0"
 kotlinx-serialization = "1.10.0"
 ktor-redoc = "5.6.0"
@@ -20,8 +20,11 @@ arrow = "2.2.2"
 flyway = "11.8.2"
 kotlin-browser = "2025.7.14"
 composeHotReload = "1.1.0-alpha05"
+# 0.40.x is the last line built with Kotlin 2.3.20; newer releases need Kotlin 2.4
+markdown-renderer = "0.40.2"
 
 [libraries]
+markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdown-renderer" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "androidx-datastore" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
@@ -95,4 +98,5 @@ composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "k
 kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 ktor = { id = "io.ktor.plugin", version.ref = "ktor" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 composeHotReload = { id = "org.jetbrains.compose.hot-reload", version.ref = "composeHotReload"}

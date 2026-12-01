@@ -14,5 +14,7 @@ data class AgentDto(
     val lastModel: String,
     /** ACP session id; null for pre-ACP agents (whose session id is then [id]). */
     val sessionId: String? = null,
-)
-
+) {
+    /** Started without a repository: runs in an empty local workspace, never pushes or opens a PR. */
+    val isScratch: Boolean get() = repository.isBlank()
+}

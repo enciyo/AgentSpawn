@@ -4,9 +4,11 @@ import agentspawn.composeapp.generated.resources.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import org.enciyo.agentspawn.ui.design.DesignTokens
+import org.enciyo.agentspawn.ui.design.AppDropdownMenu
 import org.enciyo.agentspawn.ui.features.components.AppTextField
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
@@ -57,36 +59,45 @@ internal fun DropdownSelector(
                 expanded = true
             }
         )
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = expanded,
-            modifier = Modifier.width(250.dp).height(320.dp),
+            modifier = Modifier.width(280.dp).heightIn(max = 360.dp),
             onDismissRequest = {
                 expanded = false
                 onSearch("")
             }
         ) {
-            AppTextField(
-                value = searchQuery,
-                onValueChange = onSearch,
-                placeholder = stringResource(Res.string.search),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                AppTextField(
+                    value = searchQuery,
+                    onValueChange = onSearch,
+                    placeholder = stringResource(Res.string.search),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                )
+            }
             if (isLoading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            HorizontalDivider()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(4.dp))
             items.forEach { item ->
-                Text(
-                    item,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onItemSelected(item)
-                            expanded = false
-                            onSearch("")
-                        }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodySmall
+                MenuRow(
+                    text = displayText(item),
+                    isSelected = item == selectedItem,
+                    onClick = {
+                        onItemSelected(item)
+                        expanded = false
+                        onSearch("")
+                    },
                 )
             }
         }
@@ -102,16 +113,16 @@ private fun DropdownChip(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(DesignTokens.RadiusSm))
+            .clip(CircleShape)
             .clickable(enabled = isEnable, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Medium
@@ -122,6 +133,41 @@ private fun DropdownChip(
                 contentDescription = "Select $text",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+/** Menu row: 8dp rounded hover target, trailing check for the selected item. */
+@Composable
+private fun MenuRow(
+    text: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
             )
         }
     }

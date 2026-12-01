@@ -1,78 +1,88 @@
 package org.enciyo.agentspawn.ui.design
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val Black = Color(0xFF000000)
-private val White = Color(0xFFD4D4D4)
-private val MediumLightGray = Color(0xFFE0E0E0)
-private val DarkGray = Color(0xFF424242)
-private val DarkSurface = Color(0xFF121212)
-private val DarkSurfaceVariant = Color(0xFF2C2C2C)
-private val DarkOutline = Color(0xFF757575)
-private val DarkRed = Color(0xFFB00020)
+/**
+ * Neutral dark palette modelled on Cursor's web agent:
+ * near-black layers that step up in ~4% increments, hairline borders,
+ * white "pill" primary actions and muted grey secondary text.
+ */
+object AppPalette {
+    val Background = Color(0xFF141414)      // main canvas
+    val Sidebar = Color(0xFF181818)         // sidebar layer
+    val Raised = Color(0xFF1E1E1E)          // composer, menus, cards, lists
+    val Hover = Color(0xFF262626)           // selected row, active tab, hover
+    val HoverStrong = Color(0xFF2E2E2E)
+    val Hairline = Color(0xFF2A2A2A)        // dividers, container borders
+    val Border = Color(0xFF3A3A3A)          // outlined buttons, inputs
+    val TextPrimary = Color(0xFFE4E4E4)
+    val TextMuted = Color(0xFF9A9A9A)       // labels, descriptions, placeholders
+    val TextOnLight = Color(0xFF111111)
+    val ButtonLight = Color(0xFFF2F2F2)     // primary pill button
+    val Accent = Color(0xFF3B82F6)          // small status dots / links
+    val Success = Color(0xFF22C55E)
+    val Error = Color(0xFFF87171)
+    val ErrorContainer = Color(0xFF3A1D1D)
+}
 
 object DrawerTokens {
     val Width = 260.dp
-    val MinWidth = 24.dp
+    val MinWidth = 48.dp
 }
 
-
-private val BlackWhiteDarkColorScheme = darkColorScheme(
-    primary = White,
-    onPrimary = Black,
-    primaryContainer = DarkSurfaceVariant,
-    onPrimaryContainer = White,
-    inversePrimary = DarkGray,
-    secondary = MediumLightGray,
-    onSecondary = Black,
-    secondaryContainer = DarkSurfaceVariant,
-    onSecondaryContainer = White,
-    tertiary = MediumLightGray,
-    onTertiary = Black,
-    tertiaryContainer = DarkSurfaceVariant,
-    onTertiaryContainer = White,
-    background = DarkSurface,
-    onBackground = White,
-    surface = DarkSurface,
-    onSurface = White,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = White,
-    surfaceTint = White,
-    inverseSurface = White,
-    inverseOnSurface = Black,
-    error = DarkRed,
-    onError = Black,
-    errorContainer = DarkGray,
-    onErrorContainer = White,
-    outline = DarkOutline,
-    outlineVariant = DarkGray,
-    scrim = Black,
-    surfaceBright = DarkSurfaceVariant,
-    surfaceDim = DarkSurface,
-    surfaceContainer = DarkSurfaceVariant,
-    surfaceContainerHigh = DarkGray,
-    surfaceContainerHighest = DarkOutline,
-    surfaceContainerLow = DarkSurfaceVariant,
-    surfaceContainerLowest = DarkSurfaceVariant,
-    primaryFixed = DarkSurfaceVariant,
-    primaryFixedDim = DarkGray,
-    onPrimaryFixed = White,
-    onPrimaryFixedVariant = MediumLightGray,
-    secondaryFixed = DarkSurfaceVariant,
-    secondaryFixedDim = DarkGray,
-    onSecondaryFixed = White,
-    onSecondaryFixedVariant = MediumLightGray,
-    tertiaryFixed = DarkSurfaceVariant,
-    tertiaryFixedDim = DarkGray,
-    onTertiaryFixed = White,
-    onTertiaryFixedVariant = MediumLightGray,
+private val AppColorScheme = darkColorScheme(
+    primary = AppPalette.ButtonLight,
+    onPrimary = AppPalette.TextOnLight,
+    primaryContainer = AppPalette.Hover,
+    onPrimaryContainer = AppPalette.TextPrimary,
+    inversePrimary = AppPalette.Border,
+    secondary = AppPalette.TextPrimary,
+    onSecondary = AppPalette.TextOnLight,
+    secondaryContainer = AppPalette.Hover,
+    onSecondaryContainer = AppPalette.TextPrimary,
+    tertiary = AppPalette.Accent,
+    onTertiary = Color.White,
+    tertiaryContainer = AppPalette.Hover,
+    onTertiaryContainer = AppPalette.TextPrimary,
+    background = AppPalette.Background,
+    onBackground = AppPalette.TextPrimary,
+    surface = AppPalette.Background,
+    onSurface = AppPalette.TextPrimary,
+    surfaceVariant = AppPalette.Hover,
+    onSurfaceVariant = AppPalette.TextMuted,
+    surfaceTint = Color.Transparent,
+    inverseSurface = AppPalette.TextPrimary,
+    inverseOnSurface = AppPalette.TextOnLight,
+    error = AppPalette.Error,
+    onError = AppPalette.TextOnLight,
+    errorContainer = AppPalette.ErrorContainer,
+    onErrorContainer = AppPalette.Error,
+    outline = AppPalette.Border,
+    outlineVariant = AppPalette.Hairline,
+    scrim = Color.Black,
+    surfaceBright = AppPalette.HoverStrong,
+    surfaceDim = AppPalette.Background,
+    surfaceContainerLowest = AppPalette.Background,
+    surfaceContainerLow = AppPalette.Sidebar,
+    surfaceContainer = AppPalette.Raised,
+    surfaceContainerHigh = AppPalette.Hover,
+    surfaceContainerHighest = AppPalette.HoverStrong,
 )
 
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(8.dp),    // list rows, icon tiles
+    medium = RoundedCornerShape(12.dp),  // menus, cards, list containers
+    large = RoundedCornerShape(16.dp),   // composer
+    extraLarge = RoundedCornerShape(20.dp),
+)
 
 val textFieldColors
     @Composable
@@ -91,7 +101,8 @@ fun AgentSpawnWrappedTheme(
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = BlackWhiteDarkColorScheme,
+        colorScheme = AppColorScheme,
+        shapes = AppShapes,
         content = content,
     )
 }

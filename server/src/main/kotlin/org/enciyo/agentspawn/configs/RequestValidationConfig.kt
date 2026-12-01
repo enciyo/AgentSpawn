@@ -18,8 +18,8 @@ fun RequestValidationConfig.handle() {
     validate<CreateAgentRequest> { request ->
         when {
             request.prompt.isBlank() -> ValidationResult.Invalid("Prompt cannot be blank")
-            request.ref.isBlank() -> ValidationResult.Invalid("Ref cannot be blank")
-            request.repository.isBlank() -> ValidationResult.Invalid("Repository cannot be blank")
+            // Blank repository means "start from scratch"; ref is only needed with a repository
+            request.repository.isNotBlank() && request.ref.isBlank() -> ValidationResult.Invalid("Ref cannot be blank")
             request.model.isEmpty() -> ValidationResult.Invalid("Model cannot be blank")
             else -> ValidationResult.Valid
         }

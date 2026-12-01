@@ -15,6 +15,7 @@ import org.enciyo.agentspawn.api.ApproveAgentRequest
 import kotlin.time.Duration.Companion.seconds
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.CreateAgentRequest
+import org.enciyo.agentspawn.api.LoginCodeRequest
 import org.enciyo.agentspawn.api.ResumeAgentRequest
 import org.enciyo.agentspawn.getOrRespondError
 import org.enciyo.agentspawn.respondError
@@ -27,6 +28,7 @@ fun Route.agentRoute() = route(PATH) {
     val service = get<AgentService>()
     get("status") { status(service) }
     get("login") { login(service) }
+    post("login/code") { submitLoginCode(service) }
     get("logout") { logout(service) }
     get("list") { list(service) }
     get("{id}") { get(service) }
@@ -35,6 +37,7 @@ fun Route.agentRoute() = route(PATH) {
     post("create") { create(service) }
     post("resume") { resume(service) }
     post("{id}/cancel") { cancel(service) }
+    delete("{id}") { delete(service) }
     get("{id}/diff") { diff(service) }
     post("{id}/approve") { approve(service) }
     get("models") { models(service) }
@@ -56,6 +59,13 @@ private suspend fun RoutingContext.logout(service: AgentService) {
 private suspend fun RoutingContext.login(service: AgentService) {
     val provider = requiredProvider()
     val result = service.login(provider).getOrRespondError() ?: return
+    call.respond(result)
+}
+
+private suspend fun RoutingContext.submitLoginCode(service: AgentService) {
+    val provider = requiredProvider()
+    val request = call.receive<LoginCodeRequest>()
+    val result = service.submitLoginCode(provider, request.code).getOrRespondError() ?: return
     call.respond(result)
 }
 
@@ -106,6 +116,12 @@ private suspend fun RoutingContext.resume(service: AgentService) {
     val request = call.receive<ResumeAgentRequest>()
     val result = service.resume(request).getOrRespondError() ?: return
     call.respond(result)
+}
+
+private suspend fun RoutingContext.delete(service: AgentService) {
+    val id = requiredId() ?: return
+    service.delete(id).getOrRespondError() ?: return
+    call.respond(HttpStatusCode.NoContent)
 }
 
 private suspend fun RoutingContext.cancel(service: AgentService) {

@@ -4,6 +4,7 @@ import arrow.core.raise.either
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.sse.sse
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -20,6 +21,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.enciyo.agentspawn.api.AgentContentDto
 import org.enciyo.agentspawn.api.AgentDiffDto
+import org.enciyo.agentspawn.api.ProcessDto
+import org.enciyo.agentspawn.api.SystemStatsDto
 import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.api.AgentDto
@@ -30,6 +33,7 @@ import org.enciyo.agentspawn.api.CreateAgentRequest
 import org.enciyo.agentspawn.api.GithubBranchRequest
 import org.enciyo.agentspawn.api.GithubLogin
 import org.enciyo.agentspawn.api.GithubStatus
+import org.enciyo.agentspawn.api.LoginCodeRequest
 import org.enciyo.agentspawn.api.McpConfigDto
 import org.enciyo.agentspawn.api.ResumeAgentRequest
 
@@ -79,6 +83,10 @@ class Client(private val httpClient: HttpClient) {
         }
     }
 
+    suspend fun deleteAgent(id: String) = fetch<Unit> {
+        httpClient.delete("agents/$id")
+    }
+
     suspend fun cancelAgent(id: String) = fetch<Unit> {
         httpClient.post("agents/$id/cancel")
     }
@@ -104,6 +112,14 @@ class Client(private val httpClient: HttpClient) {
     suspend fun loginAgent(provider: AgentProvider) = fetch<ShellResult> {
         httpClient.get("agents/login") {
             parameter("provider", provider.name)
+        }
+    }
+
+    suspend fun submitLoginCode(provider: AgentProvider, code: String) = fetch<ShellResult> {
+        httpClient.post("agents/login/code") {
+            parameter("provider", provider.name)
+            contentType(ContentType.Application.Json)
+            setBody(LoginCodeRequest(code))
         }
     }
 
@@ -161,6 +177,18 @@ class Client(private val httpClient: HttpClient) {
             contentType(ContentType.Application.Json)
             setBody(config)
         }
+    }
+
+    suspend fun processes() = fetch<List<ProcessDto>> {
+        httpClient.get("processes")
+    }
+
+    suspend fun systemStats() = fetch<SystemStatsDto> {
+        httpClient.get("processes/system")
+    }
+
+    suspend fun killProcess(pid: Long) = fetch<Unit> {
+        httpClient.post("processes/$pid/kill")
     }
 
     private suspend inline fun <reified T> fetch(block: suspend () -> HttpResponse) = either {

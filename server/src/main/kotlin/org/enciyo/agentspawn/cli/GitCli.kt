@@ -22,8 +22,15 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
         data class Pull(val branch: String) : Command("pull origin $branch")
         data object AddIntent : Command("add -A -N")
         data object Diff : Command("diff")
+        data class Init(val path: String) : Command("init $path")
 
     }
+
+    /** Creates an empty local repository; git creates the folder when missing. */
+    suspend fun init(workSpace: String) = run(
+        GitCommand.Init(workSpace),
+        timeout = GIT_TIMEOUT
+    )
 
     suspend fun add(
         path: String = ".", workSpace: String

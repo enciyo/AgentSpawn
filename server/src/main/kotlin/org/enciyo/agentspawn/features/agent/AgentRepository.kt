@@ -22,6 +22,7 @@ interface AgentRepository {
     suspend fun update(copy: AgentDto): AgentDto
     suspend fun updateStatus(chatId: String, status: AgentStatus): AgentDto
     suspend fun updateSessionId(chatId: String, sessionId: String)
+    suspend fun updateLastModel(chatId: String, model: String)
 }
 
 class AgentRepositoryImpl : AgentRepository {
@@ -82,6 +83,14 @@ class AgentRepositoryImpl : AgentRepository {
         suspendTransaction {
             AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
                 it.sessionId = sessionId
+            }
+        }
+    }
+
+    override suspend fun updateLastModel(chatId: String, model: String) {
+        suspendTransaction {
+            AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
+                it.lastModel = model
             }
         }
     }

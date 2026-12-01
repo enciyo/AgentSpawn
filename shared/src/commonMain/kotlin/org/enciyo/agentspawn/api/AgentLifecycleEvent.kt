@@ -15,6 +15,10 @@ sealed interface AgentLifecycleEvent {
     data class AgentStatusChanged(val id: String, val status: AgentStatus) : AgentLifecycleEvent
 
     @Serializable
+    @SerialName("AgentDeleted")
+    data class AgentDeleted(val id: String) : AgentLifecycleEvent
+
+    @Serializable
     @SerialName("ProviderAuthChanged")
     data class ProviderAuthChanged(val provider: String, val isLoggedIn: Boolean) : AgentLifecycleEvent
 }

@@ -1,12 +1,12 @@
 package org.enciyo.agentspawn.ui.features.splash
 
+import org.enciyo.agentspawn.ui.design.AppPrimaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,8 +40,6 @@ fun SplashRoute(onGetStarted: () -> Unit) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Button(onClick = onGetStarted) {
-            Text("Get started")
-        }
+        AppPrimaryButton(text = "Get started", onClick = onGetStarted)
     }
 }
