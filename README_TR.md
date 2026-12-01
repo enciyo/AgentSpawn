@@ -276,7 +276,7 @@ DATABASE_URL=postgresql://postgresql:<aynı şifre>@postgres:5432/agentspawn
 ```
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+docker compose -f docker-compose.dev.yml up --build
 ```
 
 Her kullanıcının agent'ları o kullanıcının kendi Linux hesabıyla (`as_u<id>`) çalışır; ev klasörü `/data/users` altında ve yalnızca ona açıktır.

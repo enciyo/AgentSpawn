@@ -276,7 +276,7 @@ DATABASE_URL=postgresql://postgresql:<same password>@postgres:5432/agentspawn
 ```
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+docker compose -f docker-compose.dev.yml up --build
 ```
 
 Each user's agents run as that user's own Linux account (`as_u<id>`), with a private home under `/data/users`.

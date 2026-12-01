@@ -35,7 +35,8 @@ services:
       # Connection string from the DB team, e.g. postgresql://user:password@host:5432/db?sslmode=require
       # (a jdbc:postgresql:// URL works too). It holds the password, so it lives only in .env:
       # agent processes share the server's network and could forge sessions with it.
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      # Not required here so docker-compose.dev.yml can set it; the server refuses to start without it.
+      DATABASE_URL: ${DATABASE_URL:-}
       # KTOR_ENV development would otherwise keep the user homes under $HOME
       USERS_ROOT: /data/users
       ISOLATION_ENABLED: "true"

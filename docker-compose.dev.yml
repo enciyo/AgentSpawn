@@ -1,5 +1,6 @@
-# Local development: adds a Postgres container and points the server at it.
-#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Local development: runs on its own, adds a Postgres container and points the server at it.
+#   docker compose -f docker-compose.dev.yml up --build
+# server and web come from docker-compose.yml via `extends`, so their settings live in one place.
 # .env (never committed) for this setup:
 #   POSTGRES_PASSWORD=<password>
 #   DATABASE_URL=postgresql://postgresql:<same password>@postgres:5432/agentspawn
@@ -25,9 +26,25 @@ services:
     restart: unless-stopped
 
   server:
+    extends:
+      file: docker-compose.yml
+      service: server
+    environment:
+      # Points at the postgres service above; only POSTGRES_PASSWORD is needed in .env
+      DATABASE_URL: postgresql://postgresql:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/agentspawn
     depends_on:
       postgres:
         condition: service_healthy
 
+  web:
+    extends:
+      file: docker-compose.yml
+      service: web
+    # extends does not copy depends_on
+    depends_on:
+      server:
+        condition: service_healthy
+
 volumes:
   postgres_data:
+  users_home:
