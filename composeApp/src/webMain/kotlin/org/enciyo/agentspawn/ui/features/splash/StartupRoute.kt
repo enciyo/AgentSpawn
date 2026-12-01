@@ -16,6 +16,27 @@ import org.koin.compose.viewmodel.koinViewModel
 fun StartupRoute(
     onGetStarted: () -> Unit,
     onNavigateChat: () -> Unit,
+    onNavigateLogin: () -> Unit,
+    viewModel: StartupViewModel = koinViewModel(),
+) {
+    val session by viewModel.session.collectAsState()
+
+    LaunchedEffect(session) {
+        if (session == SessionCheck.SignedOut) onNavigateLogin()
+    }
+
+    // The account checks below call the API, so they only start once the session is confirmed
+    if (session == SessionCheck.SignedIn) {
+        AccountsStartup(onGetStarted = onGetStarted, onNavigateChat = onNavigateChat)
+    } else {
+        StartupProgress()
+    }
+}
+
+@Composable
+private fun AccountsStartup(
+    onGetStarted: () -> Unit,
+    onNavigateChat: () -> Unit,
     viewModel: AccountsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -29,13 +50,18 @@ fun StartupRoute(
     }
 
     if (isCheckingAuthentication || shouldOpenChat) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator()
-        }
+        StartupProgress()
     } else {
         SplashRoute(onGetStarted = onGetStarted)
+    }
+}
+
+@Composable
+private fun StartupProgress() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator()
     }
 }

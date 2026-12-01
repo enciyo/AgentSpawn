@@ -4,6 +4,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+@SerialName("login")
+data object LoginScreen
+
+@Serializable
 @SerialName("home")
 data object StartScreen
 
