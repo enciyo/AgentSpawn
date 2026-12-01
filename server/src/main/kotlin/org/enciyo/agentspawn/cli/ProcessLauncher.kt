@@ -53,3 +53,16 @@ class ProcessLauncher(private val isolationEnabled: Boolean) {
         const val AGENT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     }
 }
+
+/**
+ * Kills this process and everything it started.
+ *
+ * Example: bash runs `sh -c "umask 077; sleep 8"` with `sleep` as a child, so killing only the root
+ * would leave `sleep` running. Children are snapshotted first: once the root dies they are re-parented
+ * and no longer its descendants.
+ */
+fun Process.destroyTree() {
+    val children = descendants().toList()
+    children.forEach { it.destroyForcibly() }
+    destroyForcibly()
+}

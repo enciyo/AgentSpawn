@@ -66,11 +66,8 @@ class InteractiveLogin(
     }
 
     private fun cancel() {
-        process?.takeIf { it.isAlive }?.let { running ->
-            // The CLI may start helpers of its own; don't leave them behind
-            running.descendants().forEach { it.destroyForcibly() }
-            running.destroyForcibly()
-        }
+        // The CLI may start helpers of its own; don't leave them behind
+        process?.takeIf { it.isAlive }?.destroyTree()
         process = null
     }
 

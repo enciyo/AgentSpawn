@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.SqlLiteCli
+import org.enciyo.agentspawn.cli.destroyTree
 import org.enciyo.agentspawn.features.auth.UserContext
 import org.postgresql.core.SqlCommand
 import java.io.InputStream
@@ -29,8 +30,7 @@ suspend fun String.exec(
             collectProcessOutput(process, timeout, interruptible)
         }
     } catch (e: CancellationException) {
-        process.destroy()
-        if (process.isAlive) process.destroyForcibly()
+        process.destroyTree()
         throw e
     }
 }
@@ -104,7 +104,7 @@ private fun scheduleBackgroundCleanup(
             println("[BackgroundProcess] PID=${process.pid()} exitCode=${process.exitValue()} — completed")
         } else {
             println("[BackgroundProcess] PID=${process.pid()} — TTL expired, destroying")
-            process.destroyForcibly()
+            process.destroyTree()
         }
         closeStreamsAndJoin(process, outJob, errJob)
         readerScope.cancel()
@@ -144,7 +144,7 @@ private suspend fun waitWithTimeout(process: Process, timeoutMs: Long, interrupt
         }
     }
     if (exitCode == null && interruptible) {
-        process.destroyForcibly()
+        process.destroyTree()
     }
     return exitCode to (exitCode == null)
 }
