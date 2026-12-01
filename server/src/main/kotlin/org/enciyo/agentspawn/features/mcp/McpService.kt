@@ -1,7 +1,6 @@
 package org.enciyo.agentspawn.features.mcp
 
 import arrow.core.Either
-import arrow.core.getOrElse
 import arrow.core.raise.either
 import arrow.core.raise.ensure
 import kotlinx.serialization.json.Json
@@ -62,11 +61,19 @@ class McpService(
         updated
     }
 
+    /**
+     * The current config, or an empty one when the file is missing or empty.
+     * Upsert and delete write back what this returns, so a read that failed or lost its output is an
+     * error rather than an empty config: saving that would wipe every server the user configured.
+     */
     private suspend fun readCanonical(): Either<AppError, McpConfigDto> = either {
-        val shell = fileCli.read(Folders.MCP_CONFIG).getOrElse { null }
-            ?: return@either McpConfigDto()
-        val output = shell.output.trim()
-        if (output.isEmpty()) return@either McpConfigDto()
+        val output = fileCli.read(Folders.MCP_CONFIG).bind().output.trim()
+        if (output.isEmpty()) {
+            ensure(!fileCli.hasContent(Folders.MCP_CONFIG).bind()) {
+                AppError.Internal("Could not read the MCP config, please try again")
+            }
+            return@either McpConfigDto()
+        }
         runCatching { json.decodeFromString<McpConfigDto>(output) }
             .fold(
                 onSuccess = { it },

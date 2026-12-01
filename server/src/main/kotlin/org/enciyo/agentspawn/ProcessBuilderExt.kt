@@ -53,6 +53,7 @@ suspend fun String.exec(
 
 private const val DEFAULT_TIMEOUT_SECONDS = 500L
 private const val BACKGROUND_TTL_MS = 5 * 60_000L
+private const val READERS_DRAIN_TIMEOUT_MS = 5_000L
 
 @OptIn(DelicateCoroutinesApi::class)
 private suspend fun collectProcessOutput(process: Process, timeoutMs: Long, interruptible: Boolean): ShellResult {
@@ -111,7 +112,15 @@ private fun scheduleBackgroundCleanup(
     }
 }
 
+/**
+ * Lets the readers drain what the process wrote before it exited, then closes the streams.
+ *
+ * Example: `cat mcp.json` exits while the end of the file still waits in the pipe; closing right away
+ * dropped it, and the read came back short or empty. The wait is bounded because a background child
+ * (`cmd &`) can keep the pipe open long after the process itself exited.
+ */
 private suspend fun closeStreamsAndJoin(process: Process, outJob: Job, errJob: Job) {
+    withTimeoutOrNull(READERS_DRAIN_TIMEOUT_MS) { joinAll(outJob, errJob) }
     runCatching { process.inputStream.close() }
     runCatching { process.errorStream.close() }
     joinAll(outJob, errJob)

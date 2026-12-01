@@ -11,6 +11,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 /**
@@ -47,6 +48,17 @@ class ProcessBuilderExtTest {
         while (childPid() == null) delay(50)
         run.cancelAndJoin()
         assertChildExited()
+    }
+
+    @Test
+    fun `output written right before exit is not lost`(): Unit = runBlocking {
+        // The process can exit while its last output still waits in the pipe; closing the streams at exit
+        // dropped it, and an MCP read that came back empty was then written back as an empty config
+        repeat(20) { run ->
+            val result = "seq 1 20000".exec(launcher, user).getOrThrow()
+
+            assertEquals("20000", result.output.lines().last(), "run $run")
+        }
     }
 
     private suspend fun assertChildExited() {

@@ -18,6 +18,9 @@ internal class RecordingShell : ShellRunner {
     val calls = mutableListOf<Call>()
     var output: suspend () -> String = { "" }
 
+    /** Exit code of each command, e.g. `{ if (it.startsWith("test -s")) 1 else 0 }` for a missing file. */
+    var exitCode: (command: String) -> Int = { 0 }
+
     fun commandsOf(user: UserContext) = calls.filter { it.userId == user.userId }.map { it.command }
 
     override suspend fun runSync(
@@ -32,7 +35,7 @@ internal class RecordingShell : ShellRunner {
 
     private suspend fun record(command: String): Either<AppError, ShellResult> {
         calls += Call(currentUserOrNull()?.userId, command)
-        return Either.Right(ShellResult(output = output(), error = "", exitCode = 0, isTimeout = false))
+        return Either.Right(ShellResult(output = output(), error = "", exitCode = exitCode(command.trim()), isTimeout = false))
     }
 }
 
