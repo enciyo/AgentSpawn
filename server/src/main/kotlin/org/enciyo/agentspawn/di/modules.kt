@@ -57,11 +57,11 @@ val Application.appModule
             singleOf(::ShellService) bind ShellRunner::class
             singleOf(::AgentService)
             // Retention/interval keep their defaults, so Koin must not try to inject them
-            single { WorktreeCleanup(get(), get(), get(), get()) }
+            single { WorktreeCleanup(get(), get(), get(), get(), get(), get()) }
             singleOf(::AgentStreamHub)
             singleOf(::GithubService)
             singleOf(::McpService)
-            singleOf(::ProcessService)
+            single { ProcessService(get<AppConfig>().isolationEnabled) }
             single { SystemStatsService(get<AppConfig>().usersRoot) }
             // The clock keeps its default, so Koin must not try to inject it
             single { AuthService(get(), get(), get(), get(), get()) }

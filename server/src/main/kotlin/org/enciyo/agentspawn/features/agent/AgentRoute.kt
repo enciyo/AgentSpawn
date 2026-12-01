@@ -1,6 +1,8 @@
 package org.enciyo.agentspawn.features.agent
 
 import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.auth.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -8,6 +10,7 @@ import io.ktor.server.routing.openapi.*
 import io.ktor.server.sse.*
 import io.ktor.sse.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.AgentStreamEvent
@@ -17,8 +20,12 @@ import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.CreateAgentRequest
 import org.enciyo.agentspawn.api.LoginCodeRequest
 import org.enciyo.agentspawn.api.ResumeAgentRequest
+import org.enciyo.agentspawn.features.auth.UserContext
+import org.enciyo.agentspawn.features.auth.withUser
 import org.enciyo.agentspawn.getOrRespondError
 import org.enciyo.agentspawn.respondError
+import org.enciyo.agentspawn.toErrorResponse
+import org.enciyo.agentspawn.toHttpStatus
 import org.koin.ktor.ext.inject
 
 private const val PATH = "agents"
@@ -33,8 +40,11 @@ fun Route.agentRoute() = route(PATH) {
     get("logout") { logout(service) }
     get("list") { list(service) }
     get("{id}") { get(service) }
-    sse("events") { lifecycleEvents(service) }
-    sse("{id}/stream") { stream(service) }
+    sse("events") { call.withUser { lifecycleEvents(service) } }
+    route("{id}/stream") {
+        install(ownChatOnly { service })
+        sse { call.withUser { stream(service) } }
+    }
     post("create") { create(service) }
     post("resume") { resume(service) }
     post("{id}/cancel") { cancel(service) }
@@ -92,6 +102,21 @@ private suspend fun ServerSSESession.stream(service: AgentService) {
         ifLeft = { send(AgentStreamEvent.Error(it.message)) },
         ifRight = { events -> events.collect { send(it) } },
     )
+}
+
+/**
+ * Answers 404 when the `{id}` chat is not the caller's, before the route's handler runs.
+ * An SSE handler cannot do this itself: by the time it runs, the response has already started with 200.
+ */
+private fun ownChatOnly(service: () -> AgentService) = createRouteScopedPlugin("OwnChatOnly") {
+    on(AuthenticationChecked) { call ->
+        if (call.isHandled) return@on
+        // The user is put into the coroutine context only in the later call phase, so it is read from the principal
+        val user = call.principal<UserContext>() ?: return@on
+        val id = call.parameters["id"].orEmpty()
+        withContext(user) { service().ownAgent(id) }
+            .onLeft { call.respond(it.toHttpStatus(), it.toErrorResponse()) }
+    }
 }
 
 private suspend fun ServerSSESession.lifecycleEvents(service: AgentService) {

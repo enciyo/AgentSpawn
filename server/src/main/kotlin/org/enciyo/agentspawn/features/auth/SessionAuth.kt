@@ -1,6 +1,7 @@
 package org.enciyo.agentspawn.features.auth
 
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.application.Hook
@@ -43,6 +44,15 @@ val AdminOnly = createRouteScopedPlugin("AdminOnly") {
         if (call.isHandled) return@on
         if (call.principal<UserContext>()?.isAdmin != true) call.respond(HttpStatusCode.NotFound)
     }
+}
+
+/**
+ * Runs [block] with the call's user in the coroutine context. For SSE handlers: an engine may write the event
+ * stream outside the call's coroutine (Ktor's test engine does), where [authenticated] has not put the user.
+ */
+suspend fun <T> ApplicationCall.withUser(block: suspend () -> T): T {
+    val user = principal<UserContext>() ?: error("No user for this call")
+    return withContext(user) { block() }
 }
 
 private val UserInCoroutineContext = createRouteScopedPlugin("UserInCoroutineContext") {

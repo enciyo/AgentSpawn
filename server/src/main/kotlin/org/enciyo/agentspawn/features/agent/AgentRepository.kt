@@ -8,7 +8,9 @@ import org.enciyo.agentspawn.features.agent.dao.entity.AgentTable
 import org.enciyo.agentspawn.features.agent.mapper.toAgentDto
 import org.enciyo.agentspawn.features.agent.model.Agent
 
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
@@ -17,18 +19,21 @@ import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.update
 
 
+/**
+ * Chats are always read and changed on behalf of their owner: every method that takes a `userId`
+ * matches only that user's rows, so another user's chat behaves like one that does not exist.
+ */
 interface AgentRepository {
-    suspend fun allAgents(): List<AgentDto>
-    suspend fun agentById(id: String): AgentDto?
+    suspend fun allAgents(userId: Int): List<AgentDto>
+    suspend fun agentById(id: String, userId: Int): AgentDto?
     suspend fun addAgent(agent: Agent): AgentDto
-    suspend fun removeAgens(ids: List<String>)
-    suspend fun update(copy: AgentDto): AgentDto
-    suspend fun updateStatus(chatId: String, status: AgentStatus): AgentDto
-    suspend fun updateSessionId(chatId: String, sessionId: String)
-    suspend fun updateLastModel(chatId: String, model: String)
-    suspend fun updatePrOpenedAt(chatId: String, epochMillis: Long)
+    suspend fun removeAgens(ids: List<String>, userId: Int)
+    suspend fun updateStatus(chatId: String, userId: Int, status: AgentStatus): AgentDto
+    suspend fun updateSessionId(chatId: String, userId: Int, sessionId: String)
+    suspend fun updateLastModel(chatId: String, userId: Int, model: String)
+    suspend fun updatePrOpenedAt(chatId: String, userId: Int, epochMillis: Long)
 
-    /** Chats whose PR was last opened or updated before [epochMillis]. */
+    /** Chats of every user whose PR was last opened or updated before [epochMillis]; for system jobs only. */
     suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto>
 
     /** Gives every agent without an owner (created before there were users) to [userId]. */
@@ -36,22 +41,22 @@ interface AgentRepository {
 }
 
 class AgentRepositoryImpl : AgentRepository {
-    override suspend fun allAgents(): List<AgentDto> =
+    override suspend fun allAgents(userId: Int): List<AgentDto> =
         suspendTransaction {
-            AgentDao.all()
+            AgentDao.find { ownedBy(userId) }
                 .orderBy(AgentTable.id to SortOrder.DESC)
-                .map(AgentDao::toAgentDto)
+                .mapNotNull(AgentDao::toAgentDto)
         }
 
-    override suspend fun agentById(id: String): AgentDto? = suspendTransaction {
-        AgentDao.find { (AgentTable.chatId eq id) }
+    override suspend fun agentById(id: String, userId: Int): AgentDto? = suspendTransaction {
+        AgentDao.find { chat(id, userId) }
             .limit(1)
             .firstOrNull()
-            ?.let(AgentDao::toAgentDto)
+            ?.toAgentDto()
     }
 
     override suspend fun addAgent(agent: Agent) = suspendTransaction {
-        AgentDao.new {
+        val saved = AgentDao.new {
             name = agent.name
             chatId = agent.chatId
             text = agent.text
@@ -62,57 +67,52 @@ class AgentRepositoryImpl : AgentRepository {
             provider = agent.provider
             status = agent.status.name
             lastModel = agent.lastModel
+            userId = agent.userId
         }
-            .toAgentDto()
+        checkNotNull(saved.toAgentDto()) { "Agent ${agent.chatId} was saved without an owner" }
     }
 
-    override suspend fun removeAgens(ids: List<String>) {
+    override suspend fun removeAgens(ids: List<String>, userId: Int) {
         suspendTransaction {
-            AgentDao.find { (AgentTable.chatId inList ids) }
+            AgentDao.find { (AgentTable.chatId inList ids) and ownedBy(userId) }
                 .forEach(AgentDao::delete)
         }
     }
 
-    override suspend fun update(copy: AgentDto) = suspendTransaction {
-        val agent = AgentDao.find { (AgentTable.chatId eq copy.id) }
-            .limit(1)
-            .firstOrNull() ?: return@suspendTransaction copy
-        return@suspendTransaction agent.toAgentDto()
-    }
-
-    override suspend fun updateStatus(chatId: String, status: AgentStatus): AgentDto =
+    override suspend fun updateStatus(chatId: String, userId: Int, status: AgentStatus): AgentDto =
         suspendTransaction {
-            AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
+            AgentDao.findSingleByAndUpdate(chat(chatId, userId)) {
                 it.status = status.name
             }
                 ?.toAgentDto()
                 ?: throw IllegalArgumentException("Agent with chatId $chatId not found")
         }
 
-    override suspend fun updateSessionId(chatId: String, sessionId: String) {
+    override suspend fun updateSessionId(chatId: String, userId: Int, sessionId: String) {
         suspendTransaction {
-            AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
+            AgentDao.findSingleByAndUpdate(chat(chatId, userId)) {
                 it.sessionId = sessionId
             }
         }
     }
 
-    override suspend fun updatePrOpenedAt(chatId: String, epochMillis: Long) {
+    override suspend fun updatePrOpenedAt(chatId: String, userId: Int, epochMillis: Long) {
         suspendTransaction {
-            AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
+            AgentDao.findSingleByAndUpdate(chat(chatId, userId)) {
                 it.prOpenedAt = epochMillis
             }
         }
     }
 
+    // Rows without an owner are skipped by the mapper, not thrown on
     override suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto> = suspendTransaction {
         AgentDao.find { AgentTable.prOpenedAt less epochMillis }
-            .map(AgentDao::toAgentDto)
+            .mapNotNull(AgentDao::toAgentDto)
     }
 
-    override suspend fun updateLastModel(chatId: String, model: String) {
+    override suspend fun updateLastModel(chatId: String, userId: Int, model: String) {
         suspendTransaction {
-            AgentDao.findSingleByAndUpdate(AgentTable.chatId eq chatId) {
+            AgentDao.findSingleByAndUpdate(chat(chatId, userId)) {
                 it.lastModel = model
             }
         }
@@ -125,4 +125,9 @@ class AgentRepositoryImpl : AgentRepository {
             }
         }
     }
+
+    private fun ownedBy(userId: Int): Op<Boolean> = AgentTable.userId eq userId
+
+    /** Chat [chatId] if [userId] owns it. */
+    private fun chat(chatId: String, userId: Int): Op<Boolean> = (AgentTable.chatId eq chatId) and ownedBy(userId)
 }

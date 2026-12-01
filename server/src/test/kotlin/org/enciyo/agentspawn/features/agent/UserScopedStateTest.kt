@@ -6,20 +6,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.CreateAgentRequest
-import org.enciyo.agentspawn.api.ShellResult
-import org.enciyo.agentspawn.cli.Command
 import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.Folders
 import org.enciyo.agentspawn.cli.GitCli
 import org.enciyo.agentspawn.cli.GitHubCli
 import org.enciyo.agentspawn.cli.InteractiveLogin
 import org.enciyo.agentspawn.cli.ProcessLauncher
-import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.acp.AcpAgent
 import org.enciyo.agentspawn.cli.agent.AgentCli
 import org.enciyo.agentspawn.cli.agent.AgentProviderFactory
@@ -28,8 +25,8 @@ import org.enciyo.agentspawn.connectTestDatabase
 import org.enciyo.agentspawn.features.auth.User
 import org.enciyo.agentspawn.features.auth.UserContext
 import org.enciyo.agentspawn.features.auth.UserContextFactory
+import org.enciyo.agentspawn.features.auth.UserRepositoryImpl
 import org.enciyo.agentspawn.features.auth.currentUser
-import org.enciyo.agentspawn.features.auth.currentUserOrNull
 import org.enciyo.agentspawn.features.github.GithubService
 import java.io.File
 import java.nio.file.Files
@@ -68,7 +65,16 @@ class UserScopedStateTest {
     )
 
     @BeforeTest
-    fun setUp() = connectTestDatabase()
+    fun setUp() {
+        connectTestDatabase()
+        // Chats reference their owner, so users 1 and 2 exist in the database too
+        runBlocking {
+            UserRepositoryImpl().run {
+                create(userA.username, passwordHash = "", isAdmin = false)
+                create(userB.username, passwordHash = "", isAdmin = false)
+            }
+        }
+    }
 
     @AfterTest
     fun tearDown() {
@@ -200,43 +206,3 @@ class UserScopedStateTest {
     }
 }
 
-/** Records who ran each command; [output] decides what the command printed. */
-private class RecordingShell : ShellRunner {
-    class Call(val userId: Int?, val command: String)
-
-    val calls = mutableListOf<Call>()
-    var output: suspend () -> String = { "" }
-
-    fun commandsOf(user: UserContext) = calls.filter { it.userId == user.userId }.map { it.command }
-
-    override suspend fun runSync(
-        vararg args: Command,
-        timeoutSeconds: Long,
-        workingDir: String,
-        interruptible: Boolean,
-        env: Map<String, String>,
-    ) = record(args.joinToString(" ") { it.str })
-
-    override suspend fun runSyncCommand(command: String, timeoutSeconds: Long, workingDir: String) = record(command)
-
-    private suspend fun record(command: String): Either<AppError, ShellResult> {
-        calls += Call(currentUserOrNull()?.userId, command)
-        return Either.Right(ShellResult(output = output(), error = "", exitCode = 0, isTimeout = false))
-    }
-}
-
-/** Provider whose account calls answer for the current user; [clearedBy] records who cleared sessions. */
-private class FakeAgentCli(override val acp: AcpAgent) : AgentCli {
-    val clearedBy = mutableListOf<Int?>()
-
-    override suspend fun login() = ok()
-    override suspend fun logout() = ok()
-    override suspend fun status() = ok("Logged in as ${currentUser().username}")
-    override suspend fun listChats(): Either<AppError, List<String>> = Either.Right(emptyList())
-    override suspend fun clear() {
-        clearedBy += currentUserOrNull()?.userId
-    }
-
-    private fun ok(output: String = ""): Either<AppError, ShellResult> =
-        Either.Right(ShellResult(output = output, error = "", exitCode = 0, isTimeout = false))
-}

@@ -74,23 +74,29 @@ class AgentService(
         val user = currentUser()
         launch(user) {
             AgentProvider.Cursor.name.provide().clear()
-            val cursorChats = agentRepository.allAgents()
+            val cursorChats = agentRepository.allAgents(user.userId)
                 .filter { it.provider == AgentProvider.Cursor.name && !it.status.isActive }
-            if (cursorChats.isNotEmpty()) agentRepository.removeAgens(cursorChats.map { it.id })
+            if (cursorChats.isNotEmpty()) agentRepository.removeAgens(cursorChats.map { it.id }, user.userId)
         }
     }
 
     suspend fun chats() = either {
+        val userId = currentUser().userId
         runCatching {
-            agentRepository.allAgents()
+            agentRepository.allAgents(userId)
         }.getOrElse {
             raise(AppError.Internal(""))
         }
     }
 
+    /** Chat [id] of the current user. Another user's chat is [AppError.NotFound] too, so its existence is not revealed. */
+    suspend fun ownAgent(id: String): Either<AppError, AgentDto> = either {
+        agentRepository.agentById(id, currentUser().userId) ?: raise(AppError.NotFound("Agent not found: $id"))
+    }
+
     /** Returns empty history while the agent is running; the run's stream already carries it via the `session/load` replay. */
     suspend fun agentById(id: String): Either<AppError, AgentContentDto> = either {
-        val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
+        val agent = ownAgent(id).bind()
         val updates = when {
             agent.status.isActive -> emptyList()
             else -> streamHub.lastRun(id)
@@ -108,6 +114,7 @@ class AgentService(
     }
 
     suspend fun create(request: CreateAgentRequest): Either<AppError, AgentDto> = either {
+        val user = currentUser()
         val agent = Agent(
             // Scratch chats have no branch; name them after the prompt (column is varchar(50))
             name = request.branchName.ifBlank { request.prompt.trim().take(50) },
@@ -118,11 +125,12 @@ class AgentService(
             branchName = request.branchName,
             provider = request.provider,
             status = AgentStatus.PENDING,
-            lastModel = request.model
+            lastModel = request.model,
+            userId = user.userId,
         )
         val saved = agentRepository.addAgent(agent)
-        streamHub.emitLifecycle(AgentLifecycleEvent.AgentCreated(saved))
-        launchRun(saved.id, currentUser()) {
+        streamHub.emitLifecycle(user.userId, AgentLifecycleEvent.AgentCreated(saved))
+        launchRun(saved.id, user) {
             provision(saved.id, request)
         }
         saved
@@ -203,7 +211,7 @@ class AgentService(
         ).bind()
         // A follow-up push updates the open PR; gh then reports it already exists, which still counts
         if (pr.exitCode == 0 || pr.error.contains("already exists")) {
-            agentRepository.updatePrOpenedAt(chatId, System.currentTimeMillis())
+            agentRepository.updatePrOpenedAt(chatId, currentUser().userId, System.currentTimeMillis())
         }
         pr
     }
@@ -222,12 +230,12 @@ class AgentService(
     }
 
     suspend fun resume(request: ResumeAgentRequest) = either {
-        val agent = agentRepository.agentById(request.id) ?: raise(AppError.NotFound("Agent not found: ${request.id}"))
+        val agent = ownAgent(request.id).bind()
         if (agent.status.isActive) raise(AppError.Conflict("Agent is already running: ${request.id}"))
         val provider = agent.provider.provide()
         val model = request.model.ifEmpty { agent.lastModel }
         // The chat reopens with the model it last ran on
-        if (model != agent.lastModel) agentRepository.updateLastModel(agent.id, model)
+        if (model != agent.lastModel) agentRepository.updateLastModel(agent.id, agent.userId, model)
         launchRun(agent.id, currentUser()) {
             // WorktreeCleanup removes the worktree 7 days after the PR; reopen it for the follow-up
             if (!agent.isScratch && !File(projectDir(agent.id)).exists()) {
@@ -260,7 +268,7 @@ class AgentService(
     }
 
     suspend fun diff(chatId: String): Either<AppError, AgentDiffDto> = either {
-        agentRepository.agentById(chatId) ?: raise(AppError.NotFound("Agent not found: $chatId"))
+        ownAgent(chatId).bind()
         // An empty diff means no changes; this skips a separate `git status` run
         val diffOutput = githubService.diff(chatId).bind()
         AgentDiffDto(
@@ -271,7 +279,7 @@ class AgentService(
     }
 
     suspend fun approve(chatId: String, request: ApproveAgentRequest): Either<AppError, AgentDto> = either {
-        val agent = agentRepository.agentById(chatId) ?: raise(AppError.NotFound("Agent not found: $chatId"))
+        val agent = ownAgent(chatId).bind()
         if (agent.isScratch) raise(AppError.Conflict("Scratch agent has no repository to push: $chatId"))
         if (agent.status != AgentStatus.AWAITING_APPROVAL) {
             raise(AppError.Conflict("Agent is not awaiting approval: $chatId (current status: ${agent.status})"))
@@ -295,16 +303,16 @@ class AgentService(
 
     /** Emits the active run's events if there is one, otherwise only the latest status. */
     suspend fun stream(id: String): Either<AppError, Flow<AgentStreamEvent>> = either {
-        streamHub.subscribe(id)?.let { return@either it }
-        val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
-        flowOf(AgentStreamEvent.Done(agent.status))
+        // The hub is keyed by chat id only, so it is reached after the ownership check
+        val agent = ownAgent(id).bind()
+        streamHub.subscribe(id) ?: flowOf(AgentStreamEvent.Done(agent.status))
     }
 
     /** Removes the chat and its local workspace. A running chat must be stopped first. */
     suspend fun delete(id: String): Either<AppError, Unit> = either {
-        val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
+        val agent = ownAgent(id).bind()
         if (agent.status.isActive) raise(AppError.Conflict("Stop the agent before deleting it: $id"))
-        agentRepository.removeAgens(listOf(agent.id))
+        agentRepository.removeAgens(listOf(agent.id), agent.userId)
         historyCache.invalidate(userKey(agent.id))
         // The id becomes part of an `rm -rf` path, so only a plain chat id is accepted
         if (agent.id.matches(CHAT_ID_PATTERN)) {
@@ -315,19 +323,19 @@ class AgentService(
             githubService.pruneWorktrees(agent.repository)
                 .onLeft { println("[Agent] worktree not pruned for ${agent.id}: ${it.message}") }
         }
-        streamHub.emitLifecycle(AgentLifecycleEvent.AgentDeleted(agent.id))
+        streamHub.emitLifecycle(agent.userId, AgentLifecycleEvent.AgentDeleted(agent.id))
     }
 
     suspend fun cancel(id: String): Either<AppError, Unit> = either {
-        val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
+        val agent = ownAgent(id).bind()
         if (!agent.status.isActive) return@either
         val job = activeJobs.remove(id)
         if (job != null && job.isActive) {
             job.cancel(CancellationException("Cancelled by user"))
         } else {
-            agentRepository.updateStatus(id, AgentStatus.CANCELLED)
+            agentRepository.updateStatus(id, agent.userId, AgentStatus.CANCELLED)
             streamHub.finish(id, AgentStatus.CANCELLED)
-            streamHub.emitLifecycle(AgentLifecycleEvent.AgentStatusChanged(id, AgentStatus.CANCELLED))
+            streamHub.emitLifecycle(agent.userId, AgentLifecycleEvent.AgentStatusChanged(id, AgentStatus.CANCELLED))
         }
     }
 
@@ -342,8 +350,8 @@ class AgentService(
         val job = launch(user) {
             var status = AgentStatus.FAILED
             try {
-                agentRepository.updateStatus(chatId, AgentStatus.RUNNING)
-                streamHub.emitLifecycle(AgentLifecycleEvent.AgentStatusChanged(chatId, AgentStatus.RUNNING))
+                agentRepository.updateStatus(chatId, user.userId, AgentStatus.RUNNING)
+                streamHub.emitLifecycle(user.userId, AgentLifecycleEvent.AgentStatusChanged(chatId, AgentStatus.RUNNING))
                 block()
                     .onLeft { streamHub.emit(chatId, AgentStreamEvent.Error(it.message)) }
                     .onRight { result ->
@@ -355,9 +363,9 @@ class AgentService(
                 throw e
             } finally {
                 activeJobs.remove(chatId)
-                agentRepository.updateStatus(chatId, status)
+                agentRepository.updateStatus(chatId, user.userId, status)
                 streamHub.finish(chatId, status)
-                streamHub.emitLifecycle(AgentLifecycleEvent.AgentStatusChanged(chatId, status))
+                streamHub.emitLifecycle(user.userId, AgentLifecycleEvent.AgentStatusChanged(chatId, status))
             }
         }
         activeJobs[chatId] = job
@@ -370,13 +378,14 @@ class AgentService(
         prompt: String,
         model: String,
     ): Either<AppError, Unit> = either {
+        val userId = currentUser().userId
         var failure: String? = null
         provider.acp.prompt(
             cwd = projectDir(chatId),
             sessionId = sessionId,
             prompt = prompt,
             model = model,
-            onSession = { if (it != sessionId) agentRepository.updateSessionId(chatId, it) },
+            onSession = { if (it != sessionId) agentRepository.updateSessionId(chatId, userId, it) },
         )
             .catch { failure = it.message ?: "Agent failed" }
             .collect { event ->
@@ -388,7 +397,7 @@ class AgentService(
 
     suspend fun logout(provider: String) = provider.provide().logout()
         .also { invalidateStatus(provider) }
-        .onRight { streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, false)) }
+        .onRight { emitToCurrentUser(AgentLifecycleEvent.ProviderAuthChanged(provider, false)) }
 
     /**
      * Logged in is cached for a minute, "not logged in" for [NOT_LOGGED_IN_TTL].
@@ -428,19 +437,23 @@ class AgentService(
             invalidateStatus(provider)
             loginPollingUntil[userKey(provider)] = TimeSource.Monotonic.markNow() + LOGIN_POLLING_WINDOW
         }
-        .onRight { if (it.exitCode == 0) streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
+        .onRight { if (it.exitCode == 0) emitToCurrentUser(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
 
     suspend fun submitLoginCode(provider: String, code: String) = provider.provide().submitLoginCode(code)
         .also { invalidateStatus(provider) }
-        .onRight { streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
+        .onRight { emitToCurrentUser(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
 
-    fun lifecycleEvents(): Flow<AgentLifecycleEvent> = streamHub.subscribeLifecycle()
+    /** Lifecycle events of the current user's chats and provider logins. */
+    suspend fun lifecycleEvents(): Flow<AgentLifecycleEvent> = streamHub.subscribeLifecycle(currentUser().userId)
 
     // In Cursor every call leaves an empty session under ~/.cursor/acp-sessions; the cache limits that too
     suspend fun models(provider: String) =
         modelsCache.getOrLoad(userKey(provider)) { acp { provider.provide().acp.models(Folders.home()) } }
 
     private suspend fun projectDir(chatId: String) = Folders.getProjectDir(chatId)
+
+    /** For events about the user rather than one chat, e.g. a provider login that changed. */
+    private suspend fun emitToCurrentUser(event: AgentLifecycleEvent) = streamHub.emitLifecycle(currentUser().userId, event)
 
     /** Cache key of the current user. Example: user 3, "claude" → "3:claude". */
     private suspend fun userKey(key: String) = currentUser().key(key)

@@ -71,15 +71,14 @@ internal class FakeAgents : AgentRepository {
         orphanOwners += userId
     }
 
-    override suspend fun allAgents(): List<AgentDto> = unused()
-    override suspend fun agentById(id: String): AgentDto? = unused()
+    override suspend fun allAgents(userId: Int): List<AgentDto> = unused()
+    override suspend fun agentById(id: String, userId: Int): AgentDto? = unused()
     override suspend fun addAgent(agent: Agent): AgentDto = unused()
-    override suspend fun removeAgens(ids: List<String>) = unused()
-    override suspend fun update(copy: AgentDto): AgentDto = unused()
-    override suspend fun updateStatus(chatId: String, status: AgentStatus): AgentDto = unused()
-    override suspend fun updateSessionId(chatId: String, sessionId: String) = unused()
-    override suspend fun updateLastModel(chatId: String, model: String) = unused()
-    override suspend fun updatePrOpenedAt(chatId: String, epochMillis: Long) = unused()
+    override suspend fun removeAgens(ids: List<String>, userId: Int) = unused()
+    override suspend fun updateStatus(chatId: String, userId: Int, status: AgentStatus): AgentDto = unused()
+    override suspend fun updateSessionId(chatId: String, userId: Int, sessionId: String) = unused()
+    override suspend fun updateLastModel(chatId: String, userId: Int, model: String) = unused()
+    override suspend fun updatePrOpenedAt(chatId: String, userId: Int, epochMillis: Long) = unused()
     override suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto> = unused()
 
     private fun unused(): Nothing = error("Not used by AuthService")

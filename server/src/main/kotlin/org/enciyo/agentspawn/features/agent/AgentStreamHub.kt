@@ -2,7 +2,8 @@ package org.enciyo.agentspawn.features.agent
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformWhile
 import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.AgentStatus
@@ -18,13 +19,18 @@ import java.util.concurrent.ConcurrentHashMap
 class AgentStreamHub {
     private val runs = ConcurrentHashMap<String, MutableSharedFlow<AgentStreamEvent>>()
     private val lastRuns = ConcurrentHashMap<String, List<SessionUpdate>>()
-    private val lifecycleEvents = MutableSharedFlow<AgentLifecycleEvent>(extraBufferCapacity = 64)
+    private val lifecycleEvents = MutableSharedFlow<UserLifecycleEvent>(extraBufferCapacity = 64)
 
-    fun emitLifecycle(event: AgentLifecycleEvent) {
-        lifecycleEvents.tryEmit(event)
+    /** Publishes [event] to [userId] only: the owner of the chat, or the user whose provider login changed. */
+    fun emitLifecycle(userId: Int, event: AgentLifecycleEvent) {
+        lifecycleEvents.tryEmit(UserLifecycleEvent(userId, event))
     }
 
-    fun subscribeLifecycle(): Flow<AgentLifecycleEvent> = lifecycleEvents.asSharedFlow()
+    /** The lifecycle events of [userId]; other users' events never reach this flow. */
+    fun subscribeLifecycle(userId: Int): Flow<AgentLifecycleEvent> =
+        lifecycleEvents
+            .filter { it.userId == userId }
+            .map { it.event }
 
     fun start(id: String) {
         runs[id] = MutableSharedFlow(replay = MAX_REPLAY)
@@ -46,12 +52,17 @@ class AgentStreamHub {
     /** Full conversation of the last run (history replay + new turn); avoids spawning a process for `session/load`. */
     fun lastRun(id: String): List<SessionUpdate>? = lastRuns[id]
 
-    /** Null if there is no active run; otherwise a flow that ends with [AgentStreamEvent.Done]. */
+    /**
+     * Null if there is no active run; otherwise a flow that ends with [AgentStreamEvent.Done].
+     * Not checked for ownership: callers look the chat up for the current user first.
+     */
     fun subscribe(id: String): Flow<AgentStreamEvent>? =
         runs[id]?.transformWhile { event ->
             emit(event)
             event !is AgentStreamEvent.Done
         }
+
+    private class UserLifecycleEvent(val userId: Int, val event: AgentLifecycleEvent)
 
     private companion object {
         const val MAX_REPLAY = 100_000

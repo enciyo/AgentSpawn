@@ -12,6 +12,8 @@ data class AgentDto(
     val repository: String,
     val provider: String,
     val lastModel: String,
+    /** Owner of the chat. */
+    val userId: Int,
     /** ACP session id; null for pre-ACP agents (whose session id is then [id]). */
     val sessionId: String? = null,
 ) {
