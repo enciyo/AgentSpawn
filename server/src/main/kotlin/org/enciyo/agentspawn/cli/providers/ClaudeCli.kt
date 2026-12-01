@@ -24,8 +24,9 @@ import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.acp.AcpAgent
 import org.enciyo.agentspawn.cli.agent.AgentCli
-import org.enciyo.agentspawn.features.auth.currentUserOrNull
+import org.enciyo.agentspawn.features.auth.currentUser
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -34,7 +35,7 @@ private val json = Json { ignoreUnknownKeys = true }
 class ClaudeCli(
     shellRunner: ShellRunner,
     val fileCli: FileCli,
-    launcher: ProcessLauncher,
+    private val launcher: ProcessLauncher,
 ) : Cli(shellRunner), AgentCli {
 
     override val program = Command.default("claude")
@@ -54,26 +55,29 @@ class ClaudeCli(
         const val ACP_COMMAND = "npx -y @agentclientprotocol/claude-agent-acp@0.93.0"
         private const val LOGIN_URL_WAIT_SECONDS = 8L
         private const val LOGIN_CODE_WAIT_SECONDS = 30L
-
-        private val HOME = System.getProperty("user.home")
-        private val PATH = "$HOME/.claude/projects"
+        private const val LOGIN_COMMAND = "claude auth login"
 
         // Claude: ~/.claude/projects/{cwd with non-alphanumeric characters replaced by '-'}/{sessionId}.jsonl
-        private fun String.expandHome() = replaceFirst("~", HOME)
-        private fun projectKey(path: String) = path.expandHome().replace(Regex("[^A-Za-z0-9]"), "-")
+        private fun projectKey(path: String) = path.replace(Regex("[^A-Za-z0-9]"), "-")
 
-        // Only sessions opened by AgentSpawn (~/projects/*)
-        private val AGENTSPAWN_SESSIONS = "$PATH/${projectKey(Folders.ROOT_PROJECTS)}-*"
+        // Only sessions opened by AgentSpawn (~/projects/*) of the current user.
+        // Example: user 3 → ~/.claude/projects/-data-users-3-projects-*
+        private suspend fun agentspawnSessions() =
+            "~/.claude/projects/${projectKey(Folders.expandHome(Folders.ROOT_PROJECTS))}-*"
     }
 
-    // Without a browser (Docker) `claude auth login` prints an OAuth URL and waits for the code from that page
-    private val interactiveLogin = InteractiveLogin("claude auth login", launcher)
+    // Without a browser (Docker) `claude auth login` prints an OAuth URL and waits for the code from that page.
+    // One pending login per user, so a code one user pastes never reaches another user's login.
+    private val interactiveLogins = ConcurrentHashMap<Int, InteractiveLogin>()
+
+    private suspend fun interactiveLogin(): InteractiveLogin =
+        interactiveLogins.computeIfAbsent(currentUser().userId) { InteractiveLogin(LOGIN_COMMAND, launcher) }
 
     override suspend fun login(): Either<AppError, ShellResult> =
-        interactiveLogin.start(currentUserOrNull(), waitSeconds = LOGIN_URL_WAIT_SECONDS)
+        interactiveLogin().start(currentUser(), waitSeconds = LOGIN_URL_WAIT_SECONDS)
 
     override suspend fun submitLoginCode(code: String): Either<AppError, ShellResult> =
-        interactiveLogin.submitCode(code, waitSeconds = LOGIN_CODE_WAIT_SECONDS)
+        interactiveLogin().submitCode(code, waitSeconds = LOGIN_CODE_WAIT_SECONDS)
 
     override suspend fun logout(): Either<AppError, ShellResult> =
         run(
@@ -97,7 +101,7 @@ class ClaudeCli(
         }
 
     override suspend fun listChats(): Either<AppError, List<String>> =
-        fileCli.list("-1 $AGENTSPAWN_SESSIONS/*.jsonl")
+        fileCli.list("-1 ${agentspawnSessions()}/*.jsonl")
             .map { lines ->
                 lines.map { it.trim().substringAfterLast('/').removeSuffix(".jsonl") }
                     .filter { it.isNotBlank() && !it.contains(':') }
@@ -105,12 +109,12 @@ class ClaudeCli(
             }
 
     override suspend fun clear() {
-        fileCli.delete(AGENTSPAWN_SESSIONS)
+        fileCli.delete(agentspawnSessions())
     }
 
-    /** Converts ~/.agentspawn/mcp.json into an ACP McpServer list (stdio or http). */
-    private fun mcpServers(): JsonArray {
-        val file = File(Folders.MCP_CONFIG.expandHome())
+    /** Converts the current user's ~/.agentspawn/mcp.json into an ACP McpServer list (stdio or http). */
+    private suspend fun mcpServers(): JsonArray {
+        val file = File(Folders.expandHome(Folders.MCP_CONFIG))
         val config = runCatching { json.decodeFromString<McpConfigDto>(file.readText()) }
             .getOrNull() ?: return JsonArray(emptyList())
         return buildJsonArray {

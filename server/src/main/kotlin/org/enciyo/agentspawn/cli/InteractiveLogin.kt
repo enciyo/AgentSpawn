@@ -31,8 +31,9 @@ class InteractiveLogin(
         Either.catch {
             cancel()
             output.setLength(0)
-            // `exec` makes the CLI replace the shell, so killing the process kills the CLI too
-            val started = launcher.start(user, "exec $command", workingDir = ".", mergeStderr = true)
+            // `exec` makes the CLI replace the shell, so killing the process kills the CLI too.
+            // A user's login runs in its home: an isolated uid may not be able to read the server's cwd.
+            val started = launcher.start(user, "exec $command", workingDir = user?.home ?: ".", mergeStderr = true)
             process = started
             thread(isDaemon = true) {
                 started.inputStream.bufferedReader().forEachLine { output.appendLine(it) }

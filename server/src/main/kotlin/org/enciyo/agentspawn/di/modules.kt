@@ -62,7 +62,7 @@ val Application.appModule
             singleOf(::GithubService)
             singleOf(::McpService)
             singleOf(::ProcessService)
-            singleOf(::SystemStatsService)
+            single { SystemStatsService(get<AppConfig>().usersRoot) }
             // The clock keeps its default, so Koin must not try to inject it
             single { AuthService(get(), get(), get(), get(), get()) }
             single { UserContextFactory(get<AppConfig>().usersRoot) }

@@ -34,6 +34,8 @@ import org.enciyo.agentspawn.cli.agent.AgentCli
 import org.enciyo.agentspawn.cli.agent.AgentProviderFactory
 import org.enciyo.agentspawn.cli.agent.provide
 import org.enciyo.agentspawn.features.agent.model.Agent
+import org.enciyo.agentspawn.features.auth.UserContext
+import org.enciyo.agentspawn.features.auth.currentUser
 import org.enciyo.agentspawn.features.github.GithubService
 import java.io.File
 import java.util.UUID
@@ -51,7 +53,8 @@ class AgentService(
     private val fileCli: FileCli,
 ) : AgentProviderFactory by providerFactory, CoroutineScope by scope {
 
-    // Each one starts a CLI/ACP process; cached for a while since the frontend asks often
+    // Each one starts a CLI/ACP process; cached for a while since the frontend asks often.
+    // Every user has its own CLI accounts and files, so all caches are keyed "<userId>:<key>" (see userKey).
     private val statusCache = TtlCache<String, ShellResult>(1.minutes)
 
     // "Not logged in" is cached separately and shorter: each status check starts a CLI process
@@ -67,8 +70,9 @@ class AgentService(
      * Deletes the Cursor sessions and their chats. Chats are never removed just because their session
      * files are missing: a container rebuild used to wipe those files and silently delete every chat on startup.
      */
-    fun clear() {
-        launch {
+    suspend fun clear() {
+        val user = currentUser()
+        launch(user) {
             AgentProvider.Cursor.name.provide().clear()
             val cursorChats = agentRepository.allAgents()
                 .filter { it.provider == AgentProvider.Cursor.name && !it.status.isActive }
@@ -90,7 +94,7 @@ class AgentService(
         val updates = when {
             agent.status.isActive -> emptyList()
             else -> streamHub.lastRun(id)
-                ?: historyCache.getOrLoad(id) { acp { agent.provider.provide().acp.history(projectDir(id), agent.sessionKey) } }
+                ?: historyCache.getOrLoad(userKey(id)) { acp { agent.provider.provide().acp.history(projectDir(id), agent.sessionKey) } }
                     .onLeft { println("[ACP] history unavailable for $id: ${it.message}") }
                     .getOrElse { emptyList() }
         }
@@ -118,7 +122,7 @@ class AgentService(
         )
         val saved = agentRepository.addAgent(agent)
         streamHub.emitLifecycle(AgentLifecycleEvent.AgentCreated(saved))
-        launchRun(saved.id) {
+        launchRun(saved.id, currentUser()) {
             provision(saved.id, request)
         }
         saved
@@ -224,7 +228,7 @@ class AgentService(
         val model = request.model.ifEmpty { agent.lastModel }
         // The chat reopens with the model it last ran on
         if (model != agent.lastModel) agentRepository.updateLastModel(agent.id, model)
-        launchRun(agent.id) {
+        launchRun(agent.id, currentUser()) {
             // WorktreeCleanup removes the worktree 7 days after the PR; reopen it for the follow-up
             if (!agent.isScratch && !File(projectDir(agent.id)).exists()) {
                 githubService.createWorktree(id = agent.id, repoUrl = agent.repository).bind()
@@ -273,7 +277,7 @@ class AgentService(
             raise(AppError.Conflict("Agent is not awaiting approval: $chatId (current status: ${agent.status})"))
         }
         val provider = agent.provider.provide()
-        launchRun(agent.id) {
+        launchRun(agent.id, currentUser()) {
             commitPushAndCreatePr(
                 provider = provider,
                 chatId = agent.id,
@@ -301,7 +305,7 @@ class AgentService(
         val agent = agentRepository.agentById(id) ?: raise(AppError.NotFound("Agent not found: $id"))
         if (agent.status.isActive) raise(AppError.Conflict("Stop the agent before deleting it: $id"))
         agentRepository.removeAgens(listOf(agent.id))
-        historyCache.invalidate(agent.id)
+        historyCache.invalidate(userKey(agent.id))
         // The id becomes part of an `rm -rf` path, so only a plain chat id is accepted
         if (agent.id.matches(CHAT_ID_PATTERN)) {
             fileCli.delete(Folders.getProjectFolder(agent.id))
@@ -328,13 +332,14 @@ class AgentService(
     }
 
     /**
-     * Starts the run in the background and publishes its events to [streamHub].
+     * Starts the run in the background for [user] and publishes its events to [streamHub].
+     * The run carries [user] in its context, so its processes and paths are the user's although the request is gone.
      * The hub is opened before the request returns so the client can connect to the stream right after.
      */
-    private fun launchRun(chatId: String, block: suspend () -> Either<AppError, *>) {
-        historyCache.invalidate(chatId)
+    private fun launchRun(chatId: String, user: UserContext, block: suspend () -> Either<AppError, *>) {
+        historyCache.invalidate(user.key(chatId))
         streamHub.start(chatId)
-        val job = launch {
+        val job = launch(user) {
             var status = AgentStatus.FAILED
             try {
                 agentRepository.updateStatus(chatId, AgentStatus.RUNNING)
@@ -390,19 +395,20 @@ class AgentService(
      * While a login is in progress every poll asks the CLI, so the finished login shows up at once.
      */
     suspend fun status(provider: String): Either<AppError, ShellResult> {
-        val isLoginPolling = loginPollingUntil[provider]?.hasNotPassedNow() == true
-        if (!isLoginPolling && notLoggedInUntil[provider]?.hasNotPassedNow() == true) {
+        val key = userKey(provider)
+        val isLoginPolling = loginPollingUntil[key]?.hasNotPassedNow() == true
+        if (!isLoginPolling && notLoggedInUntil[key]?.hasNotPassedNow() == true) {
             return Either.Left(AppError.Unauthorized("Not logged in"))
         }
-        return statusCache.getOrLoad(provider) {
+        return statusCache.getOrLoad(key) {
             either {
                 val status = provider.provide().status().bind()
                 val delimiter = "Logged in as "
                 if (!status.output.contains(delimiter)) {
-                    if (!isLoginPolling) notLoggedInUntil[provider] = TimeSource.Monotonic.markNow() + NOT_LOGGED_IN_TTL
+                    if (!isLoginPolling) notLoggedInUntil[key] = TimeSource.Monotonic.markNow() + NOT_LOGGED_IN_TTL
                     raise(AppError.Unauthorized("Not logged in"))
                 }
-                loginPollingUntil.remove(provider)
+                loginPollingUntil.remove(key)
                 status.copy(
                     output = status.output.substringAfter("Logged in as ").substringBefore("\n")
                 )
@@ -410,16 +416,17 @@ class AgentService(
         }
     }
 
-    private fun invalidateStatus(provider: String) {
-        statusCache.invalidate(provider)
-        notLoggedInUntil.remove(provider)
+    private suspend fun invalidateStatus(provider: String) {
+        val key = userKey(provider)
+        statusCache.invalidate(key)
+        notLoggedInUntil.remove(key)
     }
 
     // A login can return while it still waits for the browser (exitCode == null); only a finished one changes auth
     suspend fun login(provider: String) = provider.provide().login()
         .also {
             invalidateStatus(provider)
-            loginPollingUntil[provider] = TimeSource.Monotonic.markNow() + LOGIN_POLLING_WINDOW
+            loginPollingUntil[userKey(provider)] = TimeSource.Monotonic.markNow() + LOGIN_POLLING_WINDOW
         }
         .onRight { if (it.exitCode == 0) streamHub.emitLifecycle(AgentLifecycleEvent.ProviderAuthChanged(provider, true)) }
 
@@ -430,9 +437,15 @@ class AgentService(
     fun lifecycleEvents(): Flow<AgentLifecycleEvent> = streamHub.subscribeLifecycle()
 
     // In Cursor every call leaves an empty session under ~/.cursor/acp-sessions; the cache limits that too
-    suspend fun models(provider: String) = modelsCache.getOrLoad(provider) { acp { provider.provide().acp.models(Folders.HOME) } }
+    suspend fun models(provider: String) =
+        modelsCache.getOrLoad(userKey(provider)) { acp { provider.provide().acp.models(Folders.home()) } }
 
-    private fun projectDir(chatId: String) = Folders.getProjectDir(chatId)
+    private suspend fun projectDir(chatId: String) = Folders.getProjectDir(chatId)
+
+    /** Cache key of the current user. Example: user 3, "claude" → "3:claude". */
+    private suspend fun userKey(key: String) = currentUser().key(key)
+
+    private fun UserContext.key(key: String) = "$userId:$key"
 
     private suspend fun <T> acp(block: suspend () -> T): Either<AppError, T> =
         Either.catch { block() }.mapLeft { AppError.Internal(it.message ?: "ACP request failed") }

@@ -16,7 +16,8 @@ import org.enciyo.agentspawn.features.auth.currentUserOrNull
 class AcpAgent(
     private val command: String,
     private val launcher: ProcessLauncher,
-    private val mcpServers: () -> JsonArray = { JsonArray(emptyList()) },
+    /** Read per session: each user has its own MCP config. */
+    private val mcpServers: suspend () -> JsonArray = { JsonArray(emptyList()) },
 ) {
 
     fun prompt(
@@ -111,7 +112,7 @@ class AcpAgent(
         selection.onFailure { println("[ACP] model selection failed ($model): ${it.message}") }
     }
 
-    private fun loadRequest(cwd: String, sessionId: String) = LoadSessionRequest(sessionId, cwd, mcpServers())
+    private suspend fun loadRequest(cwd: String, sessionId: String) = LoadSessionRequest(sessionId, cwd, mcpServers())
 
     private fun textBlock(text: String) = ContentBlock(type = "text", text = text)
 
