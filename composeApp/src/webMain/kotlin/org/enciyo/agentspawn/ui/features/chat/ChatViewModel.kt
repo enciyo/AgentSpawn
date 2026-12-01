@@ -368,6 +368,7 @@ class ChatViewModel(
     fun onAgent(agent: AgentDto) {
         if (agent.id == state.value.drawer.selectedAgentId) return
         val previousProviderId = state.value.drawer.selectedProviderId
+        leaveSettingsIfOpen()
         val providerId = ProviderCatalog.byId(agent.provider)?.id
             ?: agent.provider.ifBlank { AgentProvider.Cursor.name }
         _state.update {
@@ -411,6 +412,7 @@ class ChatViewModel(
                 selectedAgentId = null,
             )
         }
+        leaveSettingsIfOpen()
         _state.update { it.copy(mainPane = MainPane.Chat) }
         updateMessage { copy(messages = emptyList(), status = AgentStatus.COMPLETED, isLoading = false) }
         cancel(KEY_AGENT)
@@ -444,7 +446,22 @@ class ChatViewModel(
     }
 
     fun onCustomize() {
+        leaveSettingsIfOpen()
         _state.update { it.copy(mainPane = MainPane.Customize) }
+    }
+
+    fun onSettings() {
+        _state.update { it.copy(mainPane = MainPane.Settings) }
+    }
+
+    /**
+     * Logins may change inside Settings, so the cached login set is dropped
+     * and provider groups are re-fetched when the user leaves that pane.
+     */
+    private fun leaveSettingsIfOpen() {
+        if (state.value.mainPane != MainPane.Settings) return
+        loggedInIds = null
+        viewModelScope.launch { refreshProviderGroups() }
     }
 
     fun onToggleGrouping() {
@@ -453,6 +470,7 @@ class ChatViewModel(
 
     fun onNewAgent() {
         cancel(KEY_AGENT)
+        leaveSettingsIfOpen()
         val drawer = state.value.drawer
         val input = state.value.input
         _state.update {

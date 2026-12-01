@@ -28,6 +28,7 @@ import org.enciyo.agentspawn.api.AgentStatus
 import org.enciyo.agentspawn.ui.design.DrawerTokens
 import org.enciyo.agentspawn.ui.features.components.DisplayScreen
 import org.enciyo.agentspawn.ui.features.customize.CustomizeScreen
+import org.enciyo.agentspawn.ui.features.accounts.SettingsScreen
 import androidx.lifecycle.compose.LifecycleStartEffect
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -36,6 +37,7 @@ data class DrawerActions(
     val onAgent: (AgentDto) -> Unit,
     val onHome: () -> Unit,
     val onCustomize: () -> Unit,
+    val onSettings: () -> Unit,
     val onNewAgent: () -> Unit,
     val onSelectProvider: (String) -> Unit,
     val onToggleGrouping: () -> Unit,
@@ -74,6 +76,7 @@ fun ChatRoute(
             onAgent = viewModel::onAgent,
             onHome = viewModel::onHome,
             onCustomize = viewModel::onCustomize,
+            onSettings = viewModel::onSettings,
             onNewAgent = viewModel::onNewAgent,
             onSelectProvider = viewModel::onSelectProvider,
             onToggleGrouping = viewModel::onToggleGrouping,
@@ -168,10 +171,12 @@ fun ChatScreen(
                 contentAlignment = when (state.mainPane) {
                     MainPane.Chat -> BiasAlignment(0f, alignmentBias)
                     MainPane.Customize -> Alignment.TopCenter
+                    MainPane.Settings -> Alignment.TopCenter
                 },
             ) {
                 when (state.mainPane) {
                     MainPane.Customize -> CustomizeScreen()
+                    MainPane.Settings -> SettingsScreen()
                     MainPane.Chat -> {
                         Column(
                             modifier = Modifier.widthIn(min = 200.dp, max = 720.dp),
@@ -242,6 +247,7 @@ fun ChatScreen(
                         state = state.drawer,
                         actions = drawerActions,
                         isCustomizeSelected = state.mainPane == MainPane.Customize,
+                        isSettingsSelected = state.mainPane == MainPane.Settings,
                     )
                 }
             }

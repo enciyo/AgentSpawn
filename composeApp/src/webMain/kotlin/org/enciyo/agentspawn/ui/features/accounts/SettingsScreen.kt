@@ -1,0 +1,104 @@
+package org.enciyo.agentspawn.ui.features.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.enciyo.agentspawn.ui.features.components.ToastBanner
+import org.enciyo.agentspawn.ui.features.components.ToastType
+import org.koin.compose.viewmodel.koinViewModel
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Settings pane inside the chat screen: lets a user who already finished
+ * onboarding connect more agent providers or change the GitHub account.
+ */
+@Composable
+fun SettingsScreen(viewModel: AccountsViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsState()
+    val uriHandler = LocalUriHandler.current
+    val clipboardManager = LocalClipboardManager.current
+    var showCopiedBanner by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showCopiedBanner) {
+        if (showCopiedBanner) {
+            delay(2200.milliseconds)
+            showCopiedBanner = false
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is AccountsEvent.OpenLoginUrl -> uriHandler.openUri(event.url)
+                // Already in chat; onboarding-only navigation is ignored here.
+                is AccountsEvent.NavigateToChat -> Unit
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            GithubConnectCard(
+                state = state,
+                onConnect = viewModel::onConnectGithub,
+                onOpenLoginPage = { viewModel.onOpenGithubLoginPage(true) },
+                onCopyCode = { code ->
+                    clipboardManager.setText(AnnotatedString(code))
+                    showCopiedBanner = true
+                }
+            )
+            AccountProviderList(
+                state = state,
+                onConnect = viewModel::onProviderToggle
+            )
+            if (state.errorMessage != null) {
+                Text(
+                    text = state.errorMessage.orEmpty(),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+        if (showCopiedBanner) {
+            ToastBanner(
+                message = "Copied",
+                type = ToastType.Success,
+                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp)
+            )
+        }
+    }
+}

@@ -5,6 +5,7 @@ import agentspawn.composeapp.generated.resources.customize
 import agentspawn.composeapp.generated.resources.home
 import agentspawn.composeapp.generated.resources.new_agent
 import agentspawn.composeapp.generated.resources.no_agents
+import agentspawn.composeapp.generated.resources.settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +41,7 @@ internal fun DrawerContent(
     state: DrawerState,
     actions: DrawerActions,
     isCustomizeSelected: Boolean = false,
+    isSettingsSelected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -55,8 +58,10 @@ internal fun DrawerContent(
         DrawerActions(
             onHome = actions.onHome,
             onCustomize = actions.onCustomize,
+            onSettings = actions.onSettings,
             onNewAgent = actions.onNewAgent,
             isCustomizeSelected = isCustomizeSelected,
+            isSettingsSelected = isSettingsSelected,
         )
         GroupingToggle(
             isGrouped = state.isGrouped,
@@ -95,8 +100,10 @@ internal fun DrawerContent(
 private fun DrawerActions(
     onHome: () -> Unit,
     onCustomize: () -> Unit,
+    onSettings: () -> Unit,
     onNewAgent: () -> Unit,
     isCustomizeSelected: Boolean,
+    isSettingsSelected: Boolean,
 ) {
     AppItem(
         onClick = onHome,
@@ -111,6 +118,14 @@ private fun DrawerActions(
             vector = Icons.Outlined.Tune,
             text = stringResource(Res.string.customize),
             isSelected = isCustomizeSelected,
+        )
+    )
+    AppItem(
+        onClick = onSettings,
+        state = AppItemState.withIcon(
+            vector = Icons.Outlined.Settings,
+            text = stringResource(Res.string.settings),
+            isSelected = isSettingsSelected,
         )
     )
     AppItem(

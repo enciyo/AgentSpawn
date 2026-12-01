@@ -8,6 +8,7 @@ import org.enciyo.agentspawn.api.AgentStatus
 enum class MainPane {
     Chat,
     Customize,
+    Settings,
 }
 
 data class ChatUiState(
