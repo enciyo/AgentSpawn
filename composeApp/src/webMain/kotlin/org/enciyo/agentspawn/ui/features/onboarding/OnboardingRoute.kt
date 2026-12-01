@@ -44,13 +44,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.enciyo.agentspawn.ui.features.components.ToastBanner
-import org.enciyo.agentspawn.ui.features.components.ProviderAvailability
-import org.enciyo.agentspawn.ui.features.components.ProviderList
-import org.enciyo.agentspawn.ui.features.components.ProviderListItem
 import org.enciyo.agentspawn.ui.features.components.ToastType
+import org.enciyo.agentspawn.ui.features.accounts.AccountProviderList
 import org.enciyo.agentspawn.ui.features.accounts.AccountsEvent
 import org.enciyo.agentspawn.api.AgentProvider
-import org.enciyo.agentspawn.ui.features.chat.ProviderCatalog
 import org.enciyo.agentspawn.ui.features.accounts.AccountsUiState
 import org.enciyo.agentspawn.ui.features.accounts.AccountsViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -260,31 +257,7 @@ private fun ProvidersOnboardingScreen(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        ProviderList(
-            items = ProviderCatalog.all.map { info ->
-                val provider = info.agentProvider
-                if (provider == null) {
-                    ProviderListItem(
-                        id = info.id,
-                        name = info.displayName,
-                        actionLabel = "Coming Soon",
-                        availability = ProviderAvailability.ComingSoon
-                    )
-                } else {
-                    val providerState = state.provider(provider)
-                    ProviderListItem(
-                        id = info.id,
-                        name = info.displayName,
-                        actionLabel = if (providerState.isLoggedIn) "Disconnect" else "Connect",
-                        subtitle = providerState.loggedMail,
-                        isLoading = providerState.isLoading
-                    )
-                }
-            },
-            onAction = { item ->
-                ProviderCatalog.byId(item.id)?.agentProvider?.let(onConnect)
-            }
-        )
+        AccountProviderList(state = state, onConnect = onConnect)
         if (state.errorMessage != null) {
             Text(text = state.errorMessage, color = MaterialTheme.colorScheme.error)
         }
