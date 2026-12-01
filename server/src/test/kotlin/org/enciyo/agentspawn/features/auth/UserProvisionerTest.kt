@@ -24,11 +24,22 @@ class UserProvisionerTest {
                 "getent group as_u4 >/dev/null || groupadd --gid 10004 as_u4",
                 "id -u as_u4 >/dev/null 2>&1 || useradd --uid 10004 --gid 10004 --no-create-home " +
                     "--home-dir '/data/users/4' --shell /bin/sh as_u4",
-                "mkdir -p '/data/users/4' '/data/users/4/tmp' && chown 10004:10004 '/data/users/4' '/data/users/4/tmp' " +
-                    "&& chmod 700 '/data/users/4' '/data/users/4/tmp'",
+                "mkdir -p '/data/users/4' && chown 10004:10004 '/data/users/4' && chmod 700 '/data/users/4'",
+                "setpriv --reuid=10004 --regid=10004 --clear-groups --no-new-privs --inh-caps=-all -- " +
+                    "sh -c 'mkdir -p \"\$1\" && chmod 700 \"\$1\"' _ '/data/users/4/tmp'",
             ),
             shell.commands,
         )
+    }
+
+    @Test
+    fun `root never changes paths inside the home`() = runBlocking {
+        // The user owns the home, so they can swap ~/tmp for a link to /etc or another home;
+        // a root chown or chmod through that link would hand them the target
+        provisioner().ensure(ayse)
+
+        val asRoot = shell.commands.filterNot { it.startsWith("setpriv --reuid=10004 ") }
+        assertTrue(asRoot.none { "/data/users/4/" in it }, asRoot.toString())
     }
 
     @Test
@@ -39,6 +50,7 @@ class UserProvisionerTest {
         assertTrue(shell.commands[0].startsWith("getent group as_u4 >/dev/null || groupadd"))
         assertTrue(shell.commands[1].startsWith("id -u as_u4 >/dev/null 2>&1 || useradd"))
         assertTrue(shell.commands[2].startsWith("mkdir -p"))
+        assertTrue(shell.commands[3].contains("mkdir -p"))
     }
 
     @Test

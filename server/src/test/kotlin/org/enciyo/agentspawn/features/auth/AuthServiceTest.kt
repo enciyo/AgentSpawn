@@ -118,14 +118,18 @@ class AuthServiceTest {
     }
 
     @Test
-    fun `deleteUser forgets the login and removes the account then the user`() = runBlocking {
+    fun `deleteUser revokes sessions, forgets the login and removes the account then the user`() = runBlocking {
         service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
         service.createUser(CreateUserRequest("ayse", "pw"))
         val token = service.login(LoginRequest("ayse", "pw")).getOrNull()!!.token
 
         assertEquals(Either.Right(Unit), actingAs(1) { service.deleteUser(2) })
 
-        assertEquals(listOf("ensure as_u1", "ensure as_u2", "forget login 2", "remove as_u2"), fixture.calls)
+        // Sessions go first, so the user cannot start new processes once pkill has run
+        assertEquals(
+            listOf("ensure as_u1", "ensure as_u2", "revoke sessions 2", "forget login 2", "remove as_u2"),
+            fixture.calls,
+        )
         assertEquals(listOf("admin"), service.listUsers().map { it.username })
         assertNull(service.authenticate(token))
     }
@@ -134,13 +138,15 @@ class AuthServiceTest {
     fun `deleteUser keeps the user when the account cannot be removed`() = runBlocking {
         service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
         service.createUser(CreateUserRequest("ayse", "pw"))
+        val token = service.login(LoginRequest("ayse", "pw")).getOrNull()!!.token
         val failure = AppError.Internal("Could not remove the Linux account of ayse")
         provisioner.removeResult = Either.Left(failure)
 
         assertEquals(failure, actingAs(1) { service.deleteUser(2) }.leftOrNull())
 
-        // The row (and the agents it cascades to) stays, so the delete can be retried
+        // The row (and the agents it cascades to) stays, so the delete can be retried; the user is logged out
         assertEquals(listOf("admin", "ayse"), service.listUsers().map { it.username })
+        assertNull(service.authenticate(token))
     }
 
     @Test

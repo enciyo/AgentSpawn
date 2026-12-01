@@ -33,7 +33,7 @@ internal class FakeUsers : UserRepository {
     override suspend fun count() = rows.size.toLong()
 }
 
-internal class FakeSessions : SessionRepository {
+internal class FakeSessions(private val calls: MutableList<String> = mutableListOf()) : SessionRepository {
     /** tokenHash -> (userId, expiresAt) */
     val stored = mutableMapOf<String, Pair<Int, Long>>()
 
@@ -49,11 +49,12 @@ internal class FakeSessions : SessionRepository {
     }
 
     override suspend fun deleteForUser(userId: Int) {
+        calls += "revoke sessions $userId"
         stored.values.removeAll { it.first == userId }
     }
 }
 
-/** Records into [calls], which [RecordingLogins] can share to show the order of both. */
+/** Records into [calls], which [RecordingLogins] and [FakeSessions] can share to show the order of all three. */
 internal class RecordingProvisioner(val calls: MutableList<String> = mutableListOf()) : UserProvisioner {
     var ensureResult: Either<AppError, Unit> = Either.Right(Unit)
     var removeResult: Either<AppError, Unit> = Either.Right(Unit)
@@ -98,10 +99,10 @@ internal class FakeAgents : AgentRepository {
 
 /** An [AuthService] over fresh fakes; [now] is the clock. */
 internal class AuthFixture(var now: Long = 1_000_000L) {
-    val users = FakeUsers()
-    val sessions = FakeSessions()
-    /** Provisioner and login calls in the order they happened. */
+    /** Session, login and provisioner calls in the order they happened. */
     val calls = mutableListOf<String>()
+    val users = FakeUsers()
+    val sessions = FakeSessions(calls)
     val provisioner = RecordingProvisioner(calls)
     val logins = RecordingLogins(calls)
     val agents = FakeAgents()

@@ -35,7 +35,8 @@ class LinuxUserProvisioner(
         val home = quote(user.home)
         val tmp = quote("${user.home}/tmp")
         if (!isolationEnabled) {
-            // Processes still need their home as cwd and its tmp as TMPDIR
+            // Processes still need their home as cwd and its tmp as TMPDIR. Every process already runs as
+            // the server user here, so a link planted at ~/tmp reaches nothing that user could not change anyway.
             run(user, "mkdir -p $home $tmp && chmod 700 $home $tmp").bind()
             return@either
         }
@@ -46,9 +47,14 @@ class LinuxUserProvisioner(
             "id -u ${user.linuxUser} >/dev/null 2>&1 || useradd --uid ${user.uid} --gid ${user.uid} --no-create-home " +
                 "--home-dir $home --shell /bin/sh ${user.linuxUser}",
         ).bind()
+        // Root only touches the home itself: its parent belongs to root, so the user cannot swap it for a link
+        run(user, "mkdir -p $home && chown ${user.uid}:${user.uid} $home && chmod 700 $home").bind()
+        // Everything inside the home is made as the user. The user can replace ~/tmp with a link to /etc or
+        // another home, and a root chown or chmod would follow that link and hand them the target.
         run(
             user,
-            "mkdir -p $home $tmp && chown ${user.uid}:${user.uid} $home $tmp && chmod 700 $home $tmp",
+            "setpriv --reuid=${user.uid} --regid=${user.uid} --clear-groups --no-new-privs --inh-caps=-all -- " +
+                "sh -c 'mkdir -p \"\$1\" && chmod 700 \"\$1\"' _ $tmp",
         ).bind()
     }
 
