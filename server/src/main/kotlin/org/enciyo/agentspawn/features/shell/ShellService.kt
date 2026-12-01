@@ -23,7 +23,7 @@ class ShellService(private val launcher: ProcessLauncher) : ShellRunner {
             launcher = launcher,
             user = currentUserOrNull(),
             timeout = timeoutSeconds,
-            workingDir = workingDir,
+            workingDir = workingDir.orDefaultDir(),
             interruptible = interruptible,
             env = env,
         ).toEither()
@@ -38,6 +38,12 @@ class ShellService(private val launcher: ProcessLauncher) : ShellRunner {
             launcher = launcher,
             user = currentUserOrNull(),
             timeout = timeoutSeconds,
-            workingDir = workingDir,
+            workingDir = workingDir.orDefaultDir(),
         ).toEither()
+
+    /**
+     * A blank working dir means the user's home, or the server's own dir outside a request.
+     * Example: `POST /shell/create` sends none; an empty dir would make every run fail to start.
+     */
+    private suspend fun String.orDefaultDir(): String = ifBlank { currentUserOrNull()?.home ?: "." }
 }
