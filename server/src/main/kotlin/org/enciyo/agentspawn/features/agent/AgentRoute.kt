@@ -19,13 +19,14 @@ import org.enciyo.agentspawn.api.LoginCodeRequest
 import org.enciyo.agentspawn.api.ResumeAgentRequest
 import org.enciyo.agentspawn.getOrRespondError
 import org.enciyo.agentspawn.respondError
-import org.koin.ktor.ext.get
+import org.koin.ktor.ext.inject
 
 private const val PATH = "agents"
 
 @ExperimentalKtorApi
 fun Route.agentRoute() = route(PATH) {
-    val service = get<AgentService>()
+    // Lazy like the other routes, so building the routes does not build the whole service graph
+    val service by inject<AgentService>()
     get("status") { status(service) }
     get("login") { login(service) }
     post("login/code") { submitLoginCode(service) }

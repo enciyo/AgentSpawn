@@ -3,6 +3,7 @@ package org.enciyo.agentspawn.features.auth
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.raise.either
+import arrow.core.raise.ensure
 import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.LoginRequest
@@ -49,17 +50,29 @@ class AuthService(
         val passwordHash = PasswordHasher.hash(request.password)
         val user = Either.catch { users.create(request.username, passwordHash, request.isAdmin) }
             .mapLeft { error ->
-                if (error.isUniqueViolation()) AppError.Conflict("Username already taken: ${request.username}")
-                else AppError.Internal(error.message ?: "Could not create user")
+                if (error.isUniqueViolation()) {
+                    AppError.Conflict("Username already taken: ${request.username}")
+                } else {
+                    // The driver message may contain SQL, so it is logged instead of sent to the client
+                    println("[Auth] could not create user ${request.username}: ${error.message}")
+                    AppError.Internal("Could not create user")
+                }
             }
             .bind()
         provisioner.ensure(contexts.of(user))
         user.toDto()
     }
 
-    /** Removes the Linux account first; deleting the row also drops the user's sessions and agents. */
+    /**
+     * Deletes user [id] on behalf of [currentUser], who may not delete themself, and never the last admin.
+     * Removes the Linux account first; deleting the row also drops the user's sessions and agents.
+     */
     suspend fun deleteUser(id: Int): Either<AppError, Unit> = either {
         val user = users.byId(id) ?: raise(AppError.NotFound("User not found: $id"))
+        ensure(user.id != currentUser().userId) { AppError.BadRequest("You cannot delete your own account") }
+        ensure(!user.isAdmin || users.all().count { it.isAdmin } > 1) {
+            AppError.Conflict("Cannot delete the last admin")
+        }
         provisioner.remove(contexts.of(user))
         users.delete(user.id)
     }
@@ -67,18 +80,26 @@ class AuthService(
     suspend fun listUsers(): List<UserDto> = users.all().map { it.toDto() }
 
     /**
-     * Creates the first admin from [username]/[password] when no user exists yet, and gives it the agents
-     * created before there were users. Does nothing once any user exists.
+     * Creates the first admin from [username]/[password] when no user exists yet, then gives the agents
+     * created before there were users to the lowest-id admin. The hand-over runs on every start, so it
+     * still happens when an earlier start died between creating the admin and assigning the agents.
      */
     suspend fun bootstrapAdmin(username: String?, password: String?) {
-        if (users.count() > 0) return
+        val adminId = when {
+            users.count() == 0L -> createFirstAdmin(username, password)
+            else -> users.all().filter { it.isAdmin }.minOfOrNull { it.id }
+        } ?: return
+        agents.assignOrphansTo(adminId)
+    }
+
+    private suspend fun createFirstAdmin(username: String?, password: String?): Int? {
         if (username.isNullOrBlank() || password.isNullOrBlank()) {
             println("[Auth] No users yet; set ADMIN_USERNAME and ADMIN_PASSWORD to create the first admin")
-            return
+            return null
         }
-        val admin = createUser(CreateUserRequest(username, password, isAdmin = true))
+        return createUser(CreateUserRequest(username, password, isAdmin = true))
             .getOrElse { error("Could not create admin user: ${it.message}") }
-        agents.assignOrphansTo(admin.id)
+            .id
     }
 
     private fun newToken(): String {

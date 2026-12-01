@@ -4,13 +4,9 @@ import arrow.core.Either
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.enciyo.agentspawn.AppError
-import org.enciyo.agentspawn.api.AgentDto
-import org.enciyo.agentspawn.api.AgentStatus
 import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.LoginRequest
 import org.enciyo.agentspawn.api.UserDto
-import org.enciyo.agentspawn.features.agent.AgentRepository
-import org.enciyo.agentspawn.features.agent.model.Agent
 import java.sql.SQLException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,19 +21,12 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class AuthServiceTest {
 
-    private var now = 1_000_000L
-    private val users = FakeUsers()
-    private val sessions = FakeSessions()
-    private val provisioner = RecordingProvisioner()
-    private val agents = FakeAgents()
-    private val service = AuthService(
-        users = users,
-        sessions = sessions,
-        contexts = UserContextFactory("/data/users"),
-        provisioner = provisioner,
-        agents = agents,
-        clock = { now },
-    )
+    private val fixture = AuthFixture()
+    private val users = fixture.users
+    private val sessions = fixture.sessions
+    private val provisioner = fixture.provisioner
+    private val agents = fixture.agents
+    private val service = fixture.service
 
     @Test
     fun `login returns token that authenticates`() = runBlocking {
@@ -69,10 +58,10 @@ class AuthServiceTest {
         service.createUser(CreateUserRequest("ayse", "pw"))
         val token = service.login(LoginRequest("ayse", "pw")).getOrNull()!!.token
 
-        now += (30.days - 1.milliseconds).inWholeMilliseconds
+        fixture.now += (30.days - 1.milliseconds).inWholeMilliseconds
         assertNotNull(service.authenticate(token))
 
-        now += 2
+        fixture.now += 2
         assertNull(service.authenticate(token))
     }
 
@@ -108,21 +97,62 @@ class AuthServiceTest {
     }
 
     @Test
+    fun `createUser hides database errors`() = runBlocking {
+        users.createError = SQLException("insert into users failed: connection reset", "08006")
+
+        val result = service.createUser(CreateUserRequest("ayse", "pw"))
+
+        assertEquals(AppError.Internal("Could not create user"), result.leftOrNull())
+    }
+
+    @Test
     fun `deleteUser removes the account then the user`() = runBlocking {
+        service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
         service.createUser(CreateUserRequest("ayse", "pw"))
         val token = service.login(LoginRequest("ayse", "pw")).getOrNull()!!.token
 
-        assertEquals(Either.Right(Unit), service.deleteUser(1))
+        assertEquals(Either.Right(Unit), actingAs(1) { service.deleteUser(2) })
 
-        assertEquals(listOf("ensure as_u1", "remove as_u1"), provisioner.calls)
-        assertTrue(service.listUsers().isEmpty())
+        assertEquals(listOf("ensure as_u1", "ensure as_u2", "remove as_u2"), provisioner.calls)
+        assertEquals(listOf("admin"), service.listUsers().map { it.username })
         assertNull(service.authenticate(token))
     }
 
     @Test
     fun `deleteUser of unknown id is NotFound`() = runBlocking {
-        assertIs<AppError.NotFound>(service.deleteUser(42).leftOrNull())
-        assertTrue(provisioner.calls.isEmpty())
+        service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
+
+        assertIs<AppError.NotFound>(actingAs(1) { service.deleteUser(42) }.leftOrNull())
+        assertTrue(provisioner.calls.none { it.startsWith("remove") })
+    }
+
+    @Test
+    fun `admin cannot delete themself`() = runBlocking {
+        service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
+        service.createUser(CreateUserRequest("other", "pw", isAdmin = true))
+
+        assertIs<AppError.BadRequest>(actingAs(1) { service.deleteUser(1) }.leftOrNull())
+        assertEquals(2, service.listUsers().size)
+    }
+
+    @Test
+    fun `admin can delete another admin`() = runBlocking {
+        service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
+        service.createUser(CreateUserRequest("other", "pw", isAdmin = true))
+
+        assertEquals(Either.Right(Unit), actingAs(1) { service.deleteUser(2) })
+        assertEquals(listOf("admin"), service.listUsers().map { it.username })
+    }
+
+    @Test
+    fun `last admin cannot be deleted`() = runBlocking {
+        service.createUser(CreateUserRequest("admin", "pw", isAdmin = true))
+        service.createUser(CreateUserRequest("ayse", "pw"))
+
+        // The admin-only route never lets a non-admin get here; the service still guards it
+        assertIs<AppError.Conflict>(actingAs(2) { service.deleteUser(1) }.leftOrNull())
+        assertTrue(provisioner.calls.none { it.startsWith("remove") })
+        assertEquals(2, service.listUsers().size)
     }
 
     @Test
@@ -136,12 +166,25 @@ class AuthServiceTest {
     }
 
     @Test
-    fun `bootstrapAdmin runs only on empty users table`() = runBlocking {
+    fun `bootstrapAdmin creates the admin only on empty users table`() = runBlocking {
         service.bootstrapAdmin("admin", "pw")
         service.bootstrapAdmin("other", "pw")
 
         assertEquals(listOf(UserDto(1, "admin", true)), service.listUsers())
-        assertEquals(listOf(1), agents.orphanOwners)
+        // Orphans are assigned on every start, in case an earlier start died before assigning them
+        assertEquals(listOf(1, 1), agents.orphanOwners)
+    }
+
+    @Test
+    fun `bootstrapAdmin gives orphans to the lowest id admin when users exist`() = runBlocking {
+        service.createUser(CreateUserRequest("ayse", "pw"))
+        service.createUser(CreateUserRequest("boss", "pw", isAdmin = true))
+        service.createUser(CreateUserRequest("chief", "pw", isAdmin = true))
+
+        service.bootstrapAdmin(null, null)
+
+        assertEquals(listOf(2), agents.orphanOwners)
+        assertEquals(3, service.listUsers().size)
     }
 
     @Test
@@ -169,78 +212,8 @@ class AuthServiceTest {
         assertEquals("ayse", withContext(context) { currentUser().username })
         assertFailsWith<IllegalStateException> { currentUser() }
     }
-}
 
-private class FakeUsers : UserRepository {
-    val rows = mutableListOf<User>()
-    private var nextId = 1
-
-    override suspend fun create(username: String, passwordHash: String, isAdmin: Boolean): User {
-        // Same SQLState Postgres and H2 report for a unique constraint violation
-        if (rows.any { it.username == username }) throw SQLException("duplicate username", "23505")
-        return User(nextId++, username, passwordHash, isAdmin).also(rows::add)
-    }
-
-    override suspend fun byId(id: Int) = rows.firstOrNull { it.id == id }
-    override suspend fun byUsername(username: String) = rows.firstOrNull { it.username == username }
-    override suspend fun all() = rows.toList()
-    override suspend fun delete(id: Int) {
-        rows.removeAll { it.id == id }
-    }
-
-    override suspend fun count() = rows.size.toLong()
-}
-
-private class FakeSessions : SessionRepository {
-    /** tokenHash -> (userId, expiresAt) */
-    val stored = mutableMapOf<String, Pair<Int, Long>>()
-
-    override suspend fun create(userId: Int, tokenHash: String, expiresAt: Long) {
-        stored[tokenHash] = userId to expiresAt
-    }
-
-    override suspend fun userIdFor(tokenHash: String, now: Long) =
-        stored[tokenHash]?.takeIf { (_, expiresAt) -> now < expiresAt }?.first
-
-    override suspend fun delete(tokenHash: String) {
-        stored.remove(tokenHash)
-    }
-
-    override suspend fun deleteForUser(userId: Int) {
-        stored.values.removeAll { it.first == userId }
-    }
-}
-
-private class RecordingProvisioner : UserProvisioner {
-    val calls = mutableListOf<String>()
-
-    override suspend fun ensure(user: UserContext) {
-        calls += "ensure ${user.linuxUser}"
-    }
-
-    override suspend fun remove(user: UserContext) {
-        calls += "remove ${user.linuxUser}"
-    }
-}
-
-/** Only [assignOrphansTo] is used by AuthService. */
-private class FakeAgents : AgentRepository {
-    val orphanOwners = mutableListOf<Int>()
-
-    override suspend fun assignOrphansTo(userId: Int) {
-        orphanOwners += userId
-    }
-
-    override suspend fun allAgents(): List<AgentDto> = unused()
-    override suspend fun agentById(id: String): AgentDto? = unused()
-    override suspend fun addAgent(agent: Agent): AgentDto = unused()
-    override suspend fun removeAgens(ids: List<String>) = unused()
-    override suspend fun update(copy: AgentDto): AgentDto = unused()
-    override suspend fun updateStatus(chatId: String, status: AgentStatus): AgentDto = unused()
-    override suspend fun updateSessionId(chatId: String, sessionId: String) = unused()
-    override suspend fun updateLastModel(chatId: String, model: String) = unused()
-    override suspend fun updatePrOpenedAt(chatId: String, epochMillis: Long) = unused()
-    override suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto> = unused()
-
-    private fun unused(): Nothing = error("Not used by AuthService")
+    /** Runs [block] as the request of user [id], the way authenticated routes do. */
+    private suspend fun <T> actingAs(id: Int, block: suspend () -> T): T =
+        withContext(fixture.contexts.of(users.byId(id)!!)) { block() }
 }

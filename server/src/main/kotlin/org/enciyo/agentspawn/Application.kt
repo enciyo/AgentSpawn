@@ -10,6 +10,7 @@ import io.github.smiley4.ktorredoc.redoc
 import io.ktor.server.sse.SSE
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.auth.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
@@ -25,6 +26,11 @@ import org.enciyo.agentspawn.configs.AppConfig
 import org.enciyo.agentspawn.configs.handle
 import org.enciyo.agentspawn.di.appModule
 import org.enciyo.agentspawn.features.agent.agentRoute
+import org.enciyo.agentspawn.features.auth.AuthService
+import org.enciyo.agentspawn.features.auth.authRoute
+import org.enciyo.agentspawn.features.auth.authenticated
+import org.enciyo.agentspawn.features.auth.sessionAuth
+import org.enciyo.agentspawn.features.auth.usersRoute
 import org.enciyo.agentspawn.features.github.githubRoute
 import org.enciyo.agentspawn.features.mcp.mcpRoute
 import org.enciyo.agentspawn.features.process.processRoute
@@ -45,17 +51,21 @@ suspend fun Application.module() {
     val appConfig by inject<AppConfig>()
     configurePlugins()
     configureDatabases(appConfig)
+    // Needs the users table, so it runs after migrations
+    inject<AuthService>().value.bootstrapAdmin(appConfig.adminUsername, appConfig.adminPassword)
     configureRouting()
     // Needs the database, so it starts after migrations
     inject<WorktreeCleanup>().value.start()
 }
 
-private fun Application.configurePlugins() {
+internal fun Application.configurePlugins() {
+    val authService by inject<AuthService>()
     install(ContentNegotiation) { handle() }
     install(CORS) { handle() }
     install(RequestValidation) { handle() }
     install(StatusPages) { handle() }
     install(SSE)
+    install(Authentication) { sessionAuth(authService) }
 }
 
 context(application: Application)
@@ -64,18 +74,22 @@ private fun KoinKtorApplication.handle() {
     modules(application.appModule)
 }
 
-private fun Application.configureRouting() {
+internal fun Application.configureRouting() {
     routing {
         get("/") { call.respondRedirect("/swagger", permanent = true) }
-        shellRoute()
-        agentRoute()
-        githubRoute()
-        mcpRoute()
-        processRoute()
-        swaggerUI(path = "swagger") { handle() }
-        openAPI(path = "openapi") { handle() }
-        route("redoc") {
-            redoc(openApiUrl = "openapi")
+        authRoute()
+        authenticated {
+            usersRoute()
+            shellRoute()
+            agentRoute()
+            githubRoute()
+            mcpRoute()
+            processRoute()
+            swaggerUI(path = "swagger") { handle() }
+            openAPI(path = "openapi") { handle() }
+            route("redoc") {
+                redoc(openApiUrl = "openapi")
+            }
         }
     }
 }
