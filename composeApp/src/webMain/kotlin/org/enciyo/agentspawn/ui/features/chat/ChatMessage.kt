@@ -1,5 +1,8 @@
 package org.enciyo.agentspawn.ui.features.chat
 
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.animation.*
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -62,9 +64,22 @@ private const val SCROLL_TO_END_PX = 100_000f
 internal val FastExpand = fadeIn(tween(FAST_ANIMATION_MS)) + expandVertically(tween(FAST_ANIMATION_MS))
 internal val FastCollapse = fadeOut(tween(FAST_ANIMATION_MS)) + shrinkVertically(tween(FAST_ANIMATION_MS))
 
+/**
+ * Scroll position of the message list. Owned by the chat route so it survives the list leaving
+ * composition (e.g. switching to Processes and back) instead of restarting at the top.
+ */
+@Stable
+internal class MessageListState {
+    val list = LazyListState()
+
+    /** Follow new output only while the user is at the bottom. */
+    var followBottom by mutableStateOf(true)
+}
+
 @Composable
 internal fun ColumnScope.MessageScreenAnimatedVisibility(
     state: ChatUiState,
+    listState: MessageListState,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -77,16 +92,17 @@ internal fun ColumnScope.MessageScreenAnimatedVisibility(
         modifier = modifier
             .weight(1f)
     ) {
-        MessageScreen(state = state.message)
+        MessageScreen(state = state.message, scrollState = listState)
     }
 }
 
 @Composable
 private fun MessageScreen(
     state: MessageState,
+    scrollState: MessageListState,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
+    val listState = scrollState.list
     // Agent working → "Planning next moves"; only fetching history → "Loading conversation"
     val statusLine = when {
         state.status.isActive -> "Planning next moves"
@@ -95,9 +111,11 @@ private fun MessageScreen(
     }
     // Top-down list (not reverseLayout): expanding a "Thought"/"Ran" row grows downward and its header stays put.
     // Follow new output only while the user is at the bottom, so reading older messages isn't interrupted.
-    var followBottom by remember { mutableStateOf(true) }
+    var followBottom by scrollState::followBottom
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
+            // The first value is emitted before the restored list is laid out; only real scroll ends count
+            .drop(1)
             .filter { !it }
             .collect { followBottom = !listState.canScrollForward }
     }

@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -26,7 +28,15 @@ internal fun InputScreen(
     state: InputState,
     actions: InputActions,
     modifier: Modifier = Modifier,
+    /** Changing it (e.g. opening another chat) moves the cursor back into the field. */
+    focusKey: Any? = null,
 ) {
+    val focusRequester = remember { FocusRequester() }
+    // A disabled field drops focus while the agent runs; take it back on open and once input is allowed again
+    LaunchedEffect(state.isEnabled, focusKey) {
+        if (state.isEnabled) focusRequester.requestFocus()
+    }
+
     // Local field value keeps the cursor, so Shift+Enter can insert the newline where the user is typing
     var field by remember { mutableStateOf(TextFieldValue(state.text)) }
     // The ViewModel may change the text itself (cleared after send, restored on error)
@@ -47,6 +57,7 @@ internal fun InputScreen(
         line = 3,
         modifier = modifier
             .fillMaxWidth()
+            .focusRequester(focusRequester)
             // Enter sends, Shift+Enter inserts a newline (the text field itself ignores Shift+Enter)
             .onPreviewKeyEvent { event ->
                 val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter

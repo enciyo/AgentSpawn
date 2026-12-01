@@ -81,6 +81,8 @@ class ChatViewModel(
             updateInput { copy(isRepoLoading = true) }
             client.searchRepo(repo)
                 .onRight {
+                    // An open chat owns its repo/branch; picking the first result would overwrite them
+                    val autoSelect = autoSelect && !isChatOpen()
                     updateInput {
                         copy(
                             isRepoLoading = false,
@@ -108,6 +110,7 @@ class ChatViewModel(
             updateInput { copy(isBranchLoading = true) }
             client.searchBranch(branch, state.value.input.selectedRepository)
                 .onRight {
+                    val autoSelect = autoSelect && !isChatOpen()
                     updateInput {
                         val newBranch = if (autoSelect) it.firstOrNull().orEmpty() else selectedBranch
                         copy(
@@ -136,16 +139,20 @@ class ChatViewModel(
     private fun observeLifecycle() {
         relaunch(KEY_LIFECYCLE) {
             updateDrawer { copy(isLoading = providerGroups.isEmpty() && agents.isEmpty()) }
-            refreshProviderGroups()
             while (isActive) {
+                // Events sent while disconnected are lost, so every (re)connect starts from a fresh list.
+                // Login state stays cached (loggedInIds), so this doesn't re-run the CLI status checks.
+                refreshProviderGroups()
                 try {
                     client.streamLifecycleEvents()
                         .collect { event -> handleLifecycleEvent(event) }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (t: Throwable) {
-                    delay(RECONNECT_DELAY_MS)
+                } catch (_: Throwable) {
+                    // Reconnect below
                 }
+                // Also wait when the server closed the stream normally, so a closing server isn't hammered
+                delay(RECONNECT_DELAY_MS)
             }
         }
     }
@@ -496,7 +503,8 @@ class ChatViewModel(
         if (state.value.mainPane != MainPane.Settings) return
         loggedInIds = null
         relaunch(KEY_PROVIDER_GROUPS) { refreshProviderGroups() }
-        loadRepositories()
+        // Refresh the list only; an open chat keeps its own repo/branch
+        loadRepositories(autoSelect = !isChatOpen())
     }
 
     fun onToggleGrouping() {
@@ -598,6 +606,8 @@ class ChatViewModel(
         if (state.value.isChatStarted || isStatusLoading()) return
         updateInput { copy(targetBranch = targetBranch) }
     }
+
+    private fun isChatOpen(): Boolean = state.value.drawer.selectedAgentId != null
 
     private fun isStatusLoading(): Boolean {
         val current = state.value

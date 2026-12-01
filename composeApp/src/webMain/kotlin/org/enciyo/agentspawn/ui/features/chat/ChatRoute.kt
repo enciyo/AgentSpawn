@@ -165,6 +165,9 @@ fun ChatScreen(
             targetValue = if (isDesktop) if (isExpanded) 0.dp else DrawerTokens.MinWidth else 0.dp
         )
 
+        // Kept outside the pane switch so the message list keeps its scroll position; a new chat starts fresh
+        val messageListState = remember(state.drawer.selectedAgentId) { MessageListState() }
+
         Row(
             modifier = modifier
                 .padding(start = animStartPadding, end = animEndPadding)
@@ -191,7 +194,7 @@ fun ChatScreen(
                             modifier = Modifier.widthIn(min = 200.dp, max = 720.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            MessageScreenAnimatedVisibility(state)
+                            MessageScreenAnimatedVisibility(state, messageListState)
                             AnimatedVisibility(visible = state.message.status == AgentStatus.AWAITING_APPROVAL) {
                                 ApprovalCard(
                                     state = state.message,
@@ -221,6 +224,7 @@ fun ChatScreen(
                                 InputScreen(
                                     state = state.input,
                                     actions = inputActions,
+                                    focusKey = state.drawer.selectedAgentId,
                                 )
                                 StatusLine(
                                     state = state.input,
