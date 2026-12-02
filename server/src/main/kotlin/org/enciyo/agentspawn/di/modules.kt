@@ -10,6 +10,8 @@ import org.enciyo.agentspawn.cli.providers.CursorCli
 import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.GitCli
 import org.enciyo.agentspawn.cli.GitHubCli
+import org.enciyo.agentspawn.cli.McpProbe
+import org.enciyo.agentspawn.cli.McpSdkClient
 import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.SqlLiteCli
@@ -35,6 +37,7 @@ import org.enciyo.agentspawn.features.auth.UserProvisioner
 import org.enciyo.agentspawn.features.auth.UserRepository
 import org.enciyo.agentspawn.features.auth.UserRepositoryImpl
 import org.enciyo.agentspawn.features.github.GithubService
+import org.enciyo.agentspawn.features.mcp.McpStatusService
 import org.enciyo.agentspawn.features.mcp.McpService
 import org.enciyo.agentspawn.features.process.ProcessService
 import org.enciyo.agentspawn.features.process.SystemStatsService
@@ -65,6 +68,8 @@ val Application.appModule
             single { WorktreeCleanup(get(), get(), get(), get(), get(), get()) }
             singleOf(::AgentStreamHub)
             singleOf(::GithubService)
+            singleOf(::McpSdkClient) bind McpProbe::class
+            singleOf(::McpStatusService)
             singleOf(::McpService)
             single { ProcessService(get<AppConfig>().isolationEnabled) }
             single { SystemStatsService(get<AppConfig>().usersRoot) }

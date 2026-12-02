@@ -3,7 +3,8 @@
 # server and web come from docker-compose.yml via `extends`, so their settings live in one place.
 # .env (never committed) for this setup:
 #   POSTGRES_PASSWORD=<password>
-#   DATABASE_URL=postgresql://postgresql:<same password>@postgres:5432/agentspawn
+# DATABASE_URL is built from it below; a DATABASE_URL in .env is ignored here.
+# Special characters in the password (@ : / ? #) must be URL-encoded.
 
 services:
   postgres:

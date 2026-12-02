@@ -268,11 +268,10 @@ This starts:
 - **Server (Ktor API)** on port `8080`, connected to the external database
 - **Web UI (Compose JS)** on port `3000`
 
-For local development with its own Postgres container, also set `POSTGRES_PASSWORD` and point `DATABASE_URL` at it:
+For local development with its own Postgres container, also set `POSTGRES_PASSWORD` in `.env`. `DATABASE_URL` is built from it automatically (URL-encode special characters like `@ : / ? #`):
 
 ```bash
 POSTGRES_PASSWORD=<password>
-DATABASE_URL=postgresql://postgresql:<same password>@postgres:5432/agentspawn
 ```
 
 ```bash

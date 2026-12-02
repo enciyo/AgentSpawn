@@ -28,6 +28,7 @@ fun Route.mcpRoute() = route(PATH) {
     put { putConfig(service) }
     post("servers") { upsertServer(service) }
     delete("servers/{name}") { deleteServer(service) }
+    get("servers/{name}/status") { serverStatus(service) }
 }.describe { tag(PATH) }
 
 private suspend fun RoutingContext.getConfig(service: McpService) {
@@ -53,5 +54,14 @@ private suspend fun RoutingContext.deleteServer(service: McpService) {
         return
     }
     val result = service.delete(name).getOrRespondError() ?: return
+    call.respond(result)
+}
+
+private suspend fun RoutingContext.serverStatus(service: McpService) {
+    val name = call.parameters["name"] ?: run {
+        call.respondError(HttpStatusCode.BadRequest, "Missing MCP server name")
+        return
+    }
+    val result = service.status(name).getOrRespondError() ?: return
     call.respond(result)
 }

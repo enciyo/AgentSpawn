@@ -20,6 +20,7 @@ import org.enciyo.agentspawn.cli.Command
 import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.InteractiveLogin
 import org.enciyo.agentspawn.cli.Folders
+import org.enciyo.agentspawn.cli.isLegacySseEndpoint
 import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.cli.ShellRunner
 import org.enciyo.agentspawn.cli.acp.AcpAgent
@@ -130,10 +131,18 @@ class ClaudeCli(
             config.mcpServers.forEach { (name, server) ->
                 addJsonObject {
                     put("name", name)
-                    if (server.url != null) {
-                        put("type", "http")
-                        put("url", server.url)
-                        putJsonArray("headers") {}
+                    val url = server.url
+                    if (url != null) {
+                        put("type", if (url.isLegacySseEndpoint()) "sse" else "http")
+                        put("url", url)
+                        putJsonArray("headers") {
+                            server.headers.forEach { (key, value) ->
+                                addJsonObject {
+                                    put("name", key)
+                                    put("value", value)
+                                }
+                            }
+                        }
                     } else {
                         put("command", server.command.orEmpty())
                         putJsonArray("args") { server.args.forEach { add(it) } }

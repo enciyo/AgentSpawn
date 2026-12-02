@@ -180,6 +180,22 @@ class UserScopedStateTest {
     }
 
     @Test
+    fun `claude hands sse endpoints to the agent as sse and others as http`() = runTest {
+        shell.output = {
+            """{"mcpServers":{"jira":{"url":"https://jira.example.com/sse"},"docs":{"url":"https://docs.example.com/mcp"}}}"""
+        }
+        val claude = ClaudeCli(shell, FileCli(shell), launcher)
+
+        val servers = withContext(userA) { claude.mcpServers() }
+
+        val types = servers.associate { server ->
+            val fields = server.jsonObject
+            fields.getValue("name").jsonPrimitive.content to fields.getValue("type").jsonPrimitive.content
+        }
+        assertEquals(mapOf("jira" to "sse", "docs" to "http"), types)
+    }
+
+    @Test
     fun `login runs in the user home`() = runTest {
         // An isolated uid may not be able to read the server's working directory
         val login = InteractiveLogin("sh -c 'pwd; sleep 0.5'", launcher)

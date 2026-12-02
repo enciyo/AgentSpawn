@@ -13,6 +13,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.contentType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -36,12 +37,14 @@ import org.enciyo.agentspawn.api.PersonalTokenCreated
 import org.enciyo.agentspawn.api.PersonalTokenDto
 import org.enciyo.agentspawn.api.LoginRequest
 import org.enciyo.agentspawn.api.LoginResponse
+import org.enciyo.agentspawn.api.UpsertMcpServerRequest
 import org.enciyo.agentspawn.api.UserDto
 import org.enciyo.agentspawn.api.GithubBranchRequest
 import org.enciyo.agentspawn.api.GithubLogin
 import org.enciyo.agentspawn.api.GithubStatus
 import org.enciyo.agentspawn.api.LoginCodeRequest
 import org.enciyo.agentspawn.api.McpConfigDto
+import org.enciyo.agentspawn.api.McpStatusDto
 import org.enciyo.agentspawn.api.ResumeAgentRequest
 
 class Client(private val httpClient: HttpClient) {
@@ -229,6 +232,21 @@ class Client(private val httpClient: HttpClient) {
             contentType(ContentType.Application.Json)
             setBody(config)
         }
+    }
+
+    suspend fun upsertMcpServer(request: UpsertMcpServerRequest) = fetch<McpConfigDto> {
+        httpClient.post("mcp/servers") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun mcpStatus(name: String) = fetch<McpStatusDto> {
+        httpClient.get("mcp/servers/${name.encodeURLPathPart()}/status")
+    }
+
+    suspend fun deleteMcpServer(name: String) = fetch<McpConfigDto> {
+        httpClient.delete("mcp/servers/${name.encodeURLPathPart()}")
     }
 
     suspend fun processes() = fetch<List<ProcessDto>> {

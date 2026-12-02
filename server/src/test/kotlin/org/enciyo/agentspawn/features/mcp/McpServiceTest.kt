@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 class McpServiceTest {
 
     private val shell = RecordingShell()
-    private val service = McpService(FileCli(shell))
+    private val service = McpService(FileCli(shell), McpStatusService { _, _ -> error("not used") })
 
     @Test
     fun `upsert refuses to overwrite a config it could not read`() = runTest {
@@ -50,6 +50,20 @@ class McpServiceTest {
 
         assertEquals(mapOf("docs" to McpServerConfig(command = "npx")), result.getOrNull()?.mcpServers)
         assertTrue(writes().isNotEmpty())
+    }
+
+    @Test
+    fun `headers of existing servers survive an upsert`() = runTest {
+        // The header was dropped on the way through, then the rewritten file lost it for good
+        shell.output = { """{"mcpServers":{"github":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer x"}}}}""" }
+
+        val result = service.upsert(
+            UpsertMcpServerRequest(name = "docs", url = "https://docs.example.com", headers = mapOf("X-Key" to "1"))
+        )
+
+        val servers = result.getOrNull()?.mcpServers
+        assertEquals(mapOf("Authorization" to "Bearer x"), servers?.get("github")?.headers)
+        assertEquals(mapOf("X-Key" to "1"), servers?.get("docs")?.headers)
     }
 
     @Test

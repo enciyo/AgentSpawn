@@ -7,12 +7,14 @@ import kotlinx.serialization.json.Json
 import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.McpConfigDto
 import org.enciyo.agentspawn.api.McpServerConfig
+import org.enciyo.agentspawn.api.McpStatusDto
 import org.enciyo.agentspawn.api.UpsertMcpServerRequest
 import org.enciyo.agentspawn.cli.FileCli
 import org.enciyo.agentspawn.cli.Folders
 
 class McpService(
     private val fileCli: FileCli,
+    private val statusService: McpStatusService,
 ) {
 
     private val json = Json {
@@ -40,12 +42,20 @@ class McpService(
             args = request.args,
             env = request.env,
             url = request.url,
+            headers = request.headers,
         )
         val updated = current.copy(
             mcpServers = current.mcpServers + (request.name to server)
         )
         persist(updated).bind()
         updated
+    }
+
+    /** Live check of one server (connect, list tools). Every call reconnects, so it doubles as "reload". */
+    suspend fun status(name: String): Either<AppError, McpStatusDto> = either {
+        val server = readCanonical().bind().mcpServers[name]
+        ensure(server != null) { AppError.NotFound("MCP server '$name' not found") }
+        statusService.check(server)
     }
 
     suspend fun delete(name: String): Either<AppError, McpConfigDto> = either {

@@ -40,7 +40,10 @@ dependencies {
 
     implementation(libs.ktor.contentNegotiation)
     implementation(libs.ktor.di)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.serialization.json)
+    implementation(libs.mcp.sdk.client)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.redoc)
     implementation(libs.ktor.requestValidation)
