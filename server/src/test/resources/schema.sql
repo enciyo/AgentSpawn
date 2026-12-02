@@ -12,6 +12,15 @@ CREATE TABLE user_sessions (
     "expiresAt" BIGINT   NOT NULL
 );
 
+-- Long-lived API tokens created in the panel; only the SHA-256 hex is stored
+CREATE TABLE personal_tokens (
+    id          SERIAL PRIMARY KEY,
+    "userId"    INT          NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    "name"      VARCHAR(64)  NOT NULL,
+    "tokenHash" CHAR(64)     UNIQUE NOT NULL,
+    "createdAt" BIGINT       NOT NULL
+);
+
 CREATE TABLE agent (
     id           SERIAL PRIMARY KEY,
     "userId"     INT          NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -33,4 +42,5 @@ CREATE TABLE agent (
 
 -- Sessions are deleted per user; every agent query filters by owner and chat
 CREATE INDEX user_sessions_user_id_idx ON user_sessions ("userId");
+CREATE INDEX personal_tokens_user_id_idx ON personal_tokens ("userId");
 CREATE INDEX agent_user_id_chat_id_idx ON agent ("userId", "chatId");

@@ -30,7 +30,10 @@ import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.AgentStreamEvent
 import org.enciyo.agentspawn.api.ApproveAgentRequest
 import org.enciyo.agentspawn.api.CreateAgentRequest
+import org.enciyo.agentspawn.api.CreatePersonalTokenRequest
 import org.enciyo.agentspawn.api.CreateUserRequest
+import org.enciyo.agentspawn.api.PersonalTokenCreated
+import org.enciyo.agentspawn.api.PersonalTokenDto
 import org.enciyo.agentspawn.api.LoginRequest
 import org.enciyo.agentspawn.api.LoginResponse
 import org.enciyo.agentspawn.api.UserDto
@@ -58,6 +61,21 @@ class Client(private val httpClient: HttpClient) {
 
     suspend fun me() = fetch<UserDto> {
         httpClient.get("auth/me")
+    }
+
+    suspend fun personalTokens() = fetch<List<PersonalTokenDto>> {
+        httpClient.get("auth/tokens")
+    }
+
+    suspend fun createPersonalToken(request: CreatePersonalTokenRequest) = fetch<PersonalTokenCreated> {
+        httpClient.post("auth/tokens") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun revokePersonalToken(id: Int) = fetch<Unit> {
+        httpClient.delete("auth/tokens/$id")
     }
 
     suspend fun users() = fetch<List<UserDto>> {

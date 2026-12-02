@@ -5,9 +5,12 @@ import arrow.core.getOrElse
 import arrow.core.raise.either
 import arrow.core.raise.ensure
 import org.enciyo.agentspawn.AppError
+import org.enciyo.agentspawn.api.CreatePersonalTokenRequest
 import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.LoginRequest
 import org.enciyo.agentspawn.api.LoginResponse
+import org.enciyo.agentspawn.api.PersonalTokenCreated
+import org.enciyo.agentspawn.api.PersonalTokenDto
 import org.enciyo.agentspawn.api.UserDto
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -19,6 +22,7 @@ import kotlin.time.Duration.Companion.days
 class AuthService(
     private val users: UserRepository,
     private val sessions: SessionRepository,
+    private val personalTokens: PersonalTokenRepository,
     private val contexts: UserContextFactory,
     private val provisioner: UserProvisioner,
     private val logins: PendingLogins,
@@ -44,10 +48,29 @@ class AuthService(
         sessions.delete(sha256Hex(token))
     }
 
-    /** The token's user, or null when the token is unknown, expired or its user was deleted. */
+    /** The token's user, or null when the token is unknown, expired, revoked or its user was deleted. */
     suspend fun authenticate(token: String): UserContext? {
-        val userId = sessions.userIdFor(sha256Hex(token), clock()) ?: return null
+        val hash = sha256Hex(token)
+        val userId = sessions.userIdFor(hash, clock()) ?: personalTokens.userIdFor(hash) ?: return null
         return users.byId(userId)?.let(contexts::of)
+    }
+
+    suspend fun listPersonalTokens(): List<PersonalTokenDto> = personalTokens.forUser(currentUser().userId)
+
+    /** Creates a token that never expires until revoked. The raw token is returned only here. */
+    suspend fun createPersonalToken(request: CreatePersonalTokenRequest): Either<AppError, PersonalTokenCreated> =
+        either {
+            val name = request.name.trim()
+            ensure(name.isNotEmpty() && name.length <= MAX_TOKEN_NAME) {
+                AppError.BadRequest("Token name must be 1-$MAX_TOKEN_NAME characters")
+            }
+            val token = PERSONAL_TOKEN_PREFIX + newToken()
+            val info = personalTokens.create(currentUser().userId, name, sha256Hex(token), clock())
+            PersonalTokenCreated(token = token, info = info)
+        }
+
+    suspend fun revokePersonalToken(id: Int): Either<AppError, Unit> = either {
+        ensure(personalTokens.delete(id, currentUser().userId)) { AppError.NotFound("Token not found: $id") }
     }
 
     suspend fun createUser(request: CreateUserRequest): Either<AppError, UserDto> = either {
@@ -112,6 +135,10 @@ class AuthService(
 
     private companion object {
         const val TOKEN_BYTES = 32
+        const val MAX_TOKEN_NAME = 64
+
+        /** Tells a personal token apart from a session token at a glance, e.g. in a leaked config. */
+        const val PERSONAL_TOKEN_PREFIX = "asp_"
         val SESSION_TTL_MS = 30.days.inWholeMilliseconds
 
         /** One message for both an unknown user and a wrong password. */

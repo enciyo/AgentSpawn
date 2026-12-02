@@ -15,6 +15,7 @@ import io.ktor.server.routing.openapi.describe
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.utils.io.ExperimentalKtorApi
+import org.enciyo.agentspawn.api.CreatePersonalTokenRequest
 import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.LoginRequest
 import org.enciyo.agentspawn.api.UserDto
@@ -24,6 +25,7 @@ import org.koin.ktor.ext.inject
 
 private const val AUTH_PATH = "auth"
 private const val USERS_PATH = "users"
+private const val TOKENS_PATH = "tokens"
 
 /** `POST /auth/login` is public; the rest needs a session. */
 fun Route.authRoute() = route(AUTH_PATH) {
@@ -32,6 +34,11 @@ fun Route.authRoute() = route(AUTH_PATH) {
     authenticated {
         post("logout") { logout(service) }
         get("me") { call.respond(currentUser().toDto()) }
+        route(TOKENS_PATH) {
+            get { call.respond(service.listPersonalTokens()) }
+            post { createToken(service) }
+            delete("{id}") { revokeToken(service) }
+        }
     }
 }.describe { tag(AUTH_PATH) }
 
@@ -54,6 +61,21 @@ private suspend fun RoutingContext.logout(service: AuthService) {
     // The bearer provider already accepted this header, so it is a single Bearer token
     val token = (call.request.parseAuthorizationHeader() as HttpAuthHeader.Single).blob
     service.logout(token)
+    call.respond(HttpStatusCode.NoContent)
+}
+
+private suspend fun RoutingContext.createToken(service: AuthService) {
+    val request = call.receive<CreatePersonalTokenRequest>()
+    val result = service.createPersonalToken(request).getOrRespondError() ?: return
+    call.respond(result)
+}
+
+private suspend fun RoutingContext.revokeToken(service: AuthService) {
+    val id = call.parameters["id"]?.toIntOrNull() ?: run {
+        call.respondError(HttpStatusCode.BadRequest, "Invalid token id")
+        return
+    }
+    service.revokePersonalToken(id).getOrRespondError() ?: return
     call.respond(HttpStatusCode.NoContent)
 }
 

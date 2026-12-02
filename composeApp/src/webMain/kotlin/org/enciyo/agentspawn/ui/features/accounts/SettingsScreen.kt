@@ -42,9 +42,11 @@ import kotlin.time.Duration.Companion.milliseconds
 fun SettingsScreen(
     viewModel: AccountsViewModel = koinViewModel(),
     usersViewModel: UsersViewModel = koinViewModel(),
+    tokensViewModel: PersonalTokensViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val usersState by usersViewModel.state.collectAsState()
+    val tokensState by tokensViewModel.state.collectAsState()
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
     var showCopiedBanner by remember { mutableStateOf(false) }
@@ -91,6 +93,17 @@ fun SettingsScreen(
             usersState.currentUser?.let { user ->
                 SignedInCard(user = user, onLogout = usersViewModel::onLogout)
             }
+            PersonalTokensCard(
+                state = tokensState,
+                onNameChange = tokensViewModel::onNameChange,
+                onCreate = tokensViewModel::onCreate,
+                onRevoke = tokensViewModel::onRevoke,
+                onCopy = { token ->
+                    clipboardManager.setText(AnnotatedString(token))
+                    showCopiedBanner = true
+                },
+                onCreatedTokenDismiss = tokensViewModel::onCreatedTokenDismiss,
+            )
             GithubConnectCard(
                 state = state,
                 onConnect = viewModel::onConnectGithub,

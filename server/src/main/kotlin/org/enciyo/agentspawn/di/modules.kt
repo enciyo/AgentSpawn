@@ -26,6 +26,8 @@ import org.enciyo.agentspawn.features.auth.LauncherServerShell
 import org.enciyo.agentspawn.features.auth.LinuxUserProvisioner
 import org.enciyo.agentspawn.features.auth.PendingLogins
 import org.enciyo.agentspawn.features.auth.ServerShell
+import org.enciyo.agentspawn.features.auth.PersonalTokenRepository
+import org.enciyo.agentspawn.features.auth.PersonalTokenRepositoryImpl
 import org.enciyo.agentspawn.features.auth.SessionRepository
 import org.enciyo.agentspawn.features.auth.SessionRepositoryImpl
 import org.enciyo.agentspawn.features.auth.UserContextFactory
@@ -67,7 +69,7 @@ val Application.appModule
             single { ProcessService(get<AppConfig>().isolationEnabled) }
             single { SystemStatsService(get<AppConfig>().usersRoot) }
             // The clock keeps its default, so Koin must not try to inject it
-            single { AuthService(get(), get(), get(), get(), get()) }
+            single { AuthService(get(), get(), get(), get(), get(), get()) }
             single { UserContextFactory(get<AppConfig>().usersRoot) }
             singleOf(::LauncherServerShell) bind ServerShell::class
             single {
@@ -78,6 +80,7 @@ val Application.appModule
             singleOf(::AgentRepositoryImpl) bind AgentRepository::class
             singleOf(::UserRepositoryImpl) bind UserRepository::class
             singleOf(::SessionRepositoryImpl) bind SessionRepository::class
+            singleOf(::PersonalTokenRepositoryImpl) bind PersonalTokenRepository::class
             singleOf(::DefaultAgentProviderFactory) bind AgentProviderFactory::class
 
             single {

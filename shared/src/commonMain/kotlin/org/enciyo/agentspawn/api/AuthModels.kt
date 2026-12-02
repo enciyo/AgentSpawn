@@ -34,3 +34,24 @@ data class CreateUserRequest(
     /** Never prints the password, so it cannot end up in a log or an error message. */
     override fun toString() = "CreateUserRequest(username=$username, password=***, isAdmin=$isAdmin)"
 }
+
+@Serializable
+data class PersonalTokenDto(
+    val id: Int,
+    val name: String,
+    /** Epoch millis. */
+    val createdAt: Long,
+)
+
+@Serializable
+data class CreatePersonalTokenRequest(val name: String)
+
+@Serializable
+data class PersonalTokenCreated(
+    /** Shown once; sent as `Authorization: Bearer <token>`. Only its hash is stored. */
+    val token: String,
+    val info: PersonalTokenDto,
+) {
+    /** Never prints the token, so it cannot end up in a log or an error message. */
+    override fun toString() = "PersonalTokenCreated(token=***, info=$info)"
+}

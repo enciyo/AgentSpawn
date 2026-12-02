@@ -54,11 +54,16 @@ data class InputActions(
 
 @Composable
 fun ChatRoute(
+    initialChatId: String? = null,
     viewModel: ChatViewModel = koinViewModel(),
     onSnackMessage: (String) -> Unit,
     onHome: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+
+    LaunchedEffect(initialChatId) { viewModel.openChatFromUrl(initialChatId) }
+    // The address bar follows the open chat, so the link can be copied and a reload keeps the chat
+    LaunchedEffect(state.drawer.selectedAgentId) { showChatInUrl(state.drawer.selectedAgentId) }
 
     // Agent list polling stops when the tab is hidden (lifecycle STOP)
     LifecycleStartEffect(viewModel) {

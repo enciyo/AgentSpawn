@@ -98,6 +98,8 @@ kotlin {
             implementation(libs.koin.compose.viewmodel.navigation)
 
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
+            // window, localStorage; declared so the IDE resolves them in the shared js + wasmJs code
+            implementation("org.jetbrains.kotlinx:kotlinx-browser:0.5.0")
 
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)

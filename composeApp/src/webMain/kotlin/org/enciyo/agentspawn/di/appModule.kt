@@ -17,6 +17,7 @@ import org.enciyo.agentspawn.API_BASE_URL
 import org.enciyo.agentspawn.data.Client
 import org.enciyo.agentspawn.data.SessionStore
 import org.enciyo.agentspawn.ui.features.accounts.AccountsViewModel
+import org.enciyo.agentspawn.ui.features.accounts.PersonalTokensViewModel
 import org.enciyo.agentspawn.ui.features.accounts.UsersViewModel
 import org.enciyo.agentspawn.ui.features.chat.ChatViewModel
 import org.enciyo.agentspawn.ui.features.customize.CustomizeViewModel
@@ -38,6 +39,7 @@ val appModule = module {
     viewModelOf(::LoginViewModel)
     viewModelOf(::StartupViewModel)
     viewModelOf(::UsersViewModel)
+    viewModelOf(::PersonalTokensViewModel)
 }
 
 

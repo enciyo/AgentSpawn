@@ -38,7 +38,6 @@ import org.enciyo.agentspawn.features.github.githubRoute
 import org.enciyo.agentspawn.features.mcp.mcpRoute
 import org.enciyo.agentspawn.features.process.processRoute
 import org.enciyo.agentspawn.features.shell.shellRoute
-import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.koin.core.KoinKtorApplication
 import org.koin.ktor.ext.inject
@@ -96,11 +95,12 @@ internal fun Application.configureRouting() {
             githubRoute()
             mcpRoute()
             processRoute()
-            swaggerUI(path = "swagger") { handle() }
-            openAPI(path = "openapi") { handle() }
-            route("redoc") {
-                redoc(openApiUrl = "openapi")
-            }
+        }
+        // A browser cannot send an Authorization header when it opens a page, so the docs are public (schema only, no data)
+        swaggerUI(path = "swagger") { handle() }
+        openAPI(path = "openapi") { handle() }
+        route("redoc") {
+            redoc(openApiUrl = "openapi")
         }
     }
 }
@@ -122,13 +122,7 @@ private fun Application.configureDatabases(appConfig: AppConfig) {
     val user = appConfig.database.user
     val password = appConfig.database.password
 
-    Flyway.configure()
-        .dataSource(jdbcUrl, user, password)
-        .locations("classpath:db/migration")
-        .ignoreMigrationPatterns("*:missing", "*:future")
-        .load()
-        .migrate()
-
+    // Schema is owned by the DB side; the app only connects
     // DriverManager skips a null user/password, so credentials inside the connection string still apply
     Database.connect(getNewConnection = { java.sql.DriverManager.getConnection(jdbcUrl, user, password) })
 }

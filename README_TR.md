@@ -56,7 +56,7 @@ Bu sayede yapay zeka kodlama ajanları **n8n**, **Temporal** veya herhangi bir H
 | 🐙 | **GitHub Entegrasyonu** | Depo klonlama, dal yönetimi ve otomatik PR oluşturma |
 | 🔗 | **Orkestrasyon Desteği** | n8n, Temporal veya herhangi bir iş akışı motoru ile REST üzerinden kullanın |
 | 💬 | **Web Panosu** | Gerçek zamanlı sohbet ve ajan izleme için Compose Multiplatform arayüzü |
-| 🐘 | **PostgreSQL Kalıcılığı** | Flyway geçiş dosyalarıyla ajan durumu ve sohbet geçmişi |
+| 🐘 | **PostgreSQL Kalıcılığı** | Ajan durumu ve sohbet geçmişi (şemayı DB tarafı yönetir) |
 | 🔐 | **API Anahtarı Doğrulama** | Uç noktaları güvence altına almak için isteğe bağlı API anahtarı |
 | 🐳 | **Docker Compose** | PostgreSQL, API sunucu ve web arayüzü tek komutla ayağa kalkar |
 
@@ -116,7 +116,7 @@ Bu sayede yapay zeka kodlama ajanları **n8n**, **Temporal** veya herhangi bir H
 │       GitHubCli · ShellRunner · FileCli     │
 │  DI: Koin  ·  FP: Arrow                    │
 └──────────────────┬──────────────────────────┘
-                   │ JDBC (Exposed + Flyway)
+                   │ JDBC (Exposed)           
 ┌──────────────────▼──────────────────────────┐
 │           PostgreSQL Veritabanı             │
 └─────────────────────────────────────────────┘
@@ -325,7 +325,6 @@ docker build -t agentspawn-cursor .    # Cursor CLI içeren geliştirme imajı
 | Koin | 4.2.0 | Bağımlılık enjeksiyonu |
 | Arrow | 2.2.2 | Fonksiyonel hata yönetimi |
 | Exposed | 1.1.1 | Kotlin SQL ORM |
-| Flyway | 11.8.2 | Veritabanı geçişleri |
 | PostgreSQL | 42.7.7 | Veritabanı sürücüsü |
 | kotlinx-serialization | 1.10.0 | JSON serileştirme |
 
@@ -349,7 +348,7 @@ AgentSpawn/
 │   │   ├── agent/             # AgentCli arayüzü ve fabrika
 │   │   └── providers/         # Sağlayıcı uygulamaları (Cursor, Claude)
 │   ├── configs/               # Ktor eklenti yapılandırmaları
-│   └── resources/             # application.conf, Flyway geçişleri
+│   └── resources/             # application.conf
 ├── shared/                    # KMP Paylaşımlı Modeller
 │   └── api/                   # DTO, enum, istek/yanıt modelleri
 ├── docs/                      # OpenAPI dokümantasyonu

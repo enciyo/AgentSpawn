@@ -18,3 +18,8 @@ data object OnboardingScreen
 @Serializable
 @SerialName("chat")
 data object ChatScreen
+
+/** Same screen as [ChatScreen] with one chat open; its URL is `#chat/<chatId>`. */
+@Serializable
+@SerialName("chat")
+data class ChatDetailScreen(val chatId: String)

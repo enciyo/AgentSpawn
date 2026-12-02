@@ -292,6 +292,7 @@ class ChatViewModel(
                         },
                     )
                 }
+                openPendingChat(chats)
             }
             .onLeft {
                 updateDrawer {
@@ -301,6 +302,29 @@ class ChatViewModel(
                     )
                 }
             }
+    }
+
+    /** Chat id from the URL (`#chat/<id>`); opened once the agent list has loaded. */
+    private var pendingChatId: String? = null
+
+    fun openChatFromUrl(chatId: String?) {
+        if (chatId.isNullOrBlank() || chatId == state.value.drawer.selectedAgentId) return
+        pendingChatId = chatId
+        // The list may already be loaded (e.g. the chat screen was reused)
+        openPendingChat(state.value.drawer.agents)
+    }
+
+    private fun openPendingChat(chats: List<AgentDto>) {
+        val id = pendingChatId ?: return
+        // Before the first load there is nothing to match yet; the load calls this again
+        if (state.value.drawer.isLoading && chats.isEmpty()) return
+        pendingChatId = null
+        val agent = chats.find { it.id == id }
+        if (agent != null) {
+            onAgent(agent)
+        } else {
+            viewModelScope.launch { _event.emit(ChatEvent.ShowError("Chat not found: $id")) }
+        }
     }
 
     /** Fetches history once; connects to the live stream if the agent is still running. */

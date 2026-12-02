@@ -2,6 +2,7 @@ package org.enciyo.agentspawn.features.auth
 
 import arrow.core.Either
 import org.enciyo.agentspawn.AppError
+import org.enciyo.agentspawn.api.PersonalTokenDto
 import java.sql.SQLException
 
 /** In-memory fakes for the dependencies of [AuthService], shared by the service and route tests. */
@@ -50,6 +51,22 @@ internal class FakeSessions(private val calls: MutableList<String> = mutableList
     }
 }
 
+internal class FakePersonalTokens : PersonalTokenRepository {
+    private class Row(val dto: PersonalTokenDto, val userId: Int, val tokenHash: String)
+
+    private val rows = mutableListOf<Row>()
+    private var nextId = 1
+
+    val hashes get() = rows.map { it.tokenHash }
+
+    override suspend fun create(userId: Int, name: String, tokenHash: String, createdAt: Long) =
+        PersonalTokenDto(nextId++, name, createdAt).also { rows += Row(it, userId, tokenHash) }
+
+    override suspend fun userIdFor(tokenHash: String) = rows.firstOrNull { it.tokenHash == tokenHash }?.userId
+    override suspend fun forUser(userId: Int) = rows.filter { it.userId == userId }.map { it.dto }
+    override suspend fun delete(id: Int, userId: Int) = rows.removeAll { it.dto.id == id && it.userId == userId }
+}
+
 /** Records into [calls], which [RecordingLogins] and [FakeSessions] can share to show the order of all three. */
 internal class RecordingProvisioner(val calls: MutableList<String> = mutableListOf()) : UserProvisioner {
     var ensureResult: Either<AppError, Unit> = Either.Right(Unit)
@@ -79,12 +96,14 @@ internal class AuthFixture(var now: Long = 1_000_000L) {
     val calls = mutableListOf<String>()
     val users = FakeUsers()
     val sessions = FakeSessions(calls)
+    val personalTokens = FakePersonalTokens()
     val provisioner = RecordingProvisioner(calls)
     val logins = RecordingLogins(calls)
     val contexts = UserContextFactory("/data/users")
     val service = AuthService(
         users = users,
         sessions = sessions,
+        personalTokens = personalTokens,
         contexts = contexts,
         provisioner = provisioner,
         logins = logins,

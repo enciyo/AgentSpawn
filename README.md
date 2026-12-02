@@ -56,7 +56,7 @@ This makes AI coding agents usable from orchestration tools like **n8n**, **Temp
 | 🐙 | **GitHub Integration** | Repository cloning, branch management, and automatic PR creation |
 | 🔗 | **Orchestration Ready** | Use with n8n, Temporal, or any workflow engine via REST |
 | 💬 | **Web Dashboard** | Compose Multiplatform UI for real-time chat and agent monitoring |
-| 🐘 | **PostgreSQL Persistence** | Agent state and chat history persisted with Flyway migrations |
+| 🐘 | **PostgreSQL Persistence** | Agent state and chat history persisted (schema owned by the DB side) |
 | 🔐 | **API Key Auth** | Optional API key authentication for securing endpoints |
 | 🐳 | **Docker Compose** | One-command deployment with PostgreSQL, API server, and web UI |
 
@@ -116,7 +116,7 @@ This makes AI coding agents usable from orchestration tools like **n8n**, **Temp
 │       GitHubCli · ShellRunner · FileCli     │
 │  DI: Koin  ·  FP: Arrow                    │
 └──────────────────┬──────────────────────────┘
-                   │ JDBC (Exposed + Flyway)
+                   │ JDBC (Exposed)           
 ┌──────────────────▼──────────────────────────┐
 │           PostgreSQL Database                │
 └─────────────────────────────────────────────┘
@@ -325,7 +325,6 @@ docker build -t agentspawn-cursor .    # Development image with Cursor CLI
 | Koin | 4.2.0 | Dependency injection |
 | Arrow | 2.2.2 | Functional error handling |
 | Exposed | 1.1.1 | Kotlin SQL ORM |
-| Flyway | 11.8.2 | Database migrations |
 | PostgreSQL | 42.7.7 | Database driver |
 | kotlinx-serialization | 1.10.0 | JSON serialization |
 
@@ -349,7 +348,7 @@ AgentSpawn/
 │   │   ├── agent/             # AgentCli interface & factory
 │   │   └── providers/         # Provider implementations (Cursor, Claude)
 │   ├── configs/               # Ktor plugin configurations
-│   └── resources/             # application.conf, Flyway migrations
+│   └── resources/             # application.conf
 ├── shared/                    # KMP Shared Models
 │   └── api/                   # DTOs, enums, request/response models
 ├── docs/                      # OpenAPI documentation

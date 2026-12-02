@@ -87,10 +87,11 @@ class AuthRouteTest {
     }
 
     @Test
-    fun `api docs need a token`() = authTest {
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/swagger").status)
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/openapi").status)
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/redoc").status)
+    fun `api docs open in a browser without a token but the api itself needs one`() = authTest {
+        // A browser cannot send an Authorization header when opening a page; Swagger's Authorize button adds it to calls
+        assertEquals(HttpStatusCode.OK, client.get("/swagger").status)
+        assertEquals(HttpStatusCode.OK, client.get("/openapi").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/auth/me").status)
     }
 
     @Test

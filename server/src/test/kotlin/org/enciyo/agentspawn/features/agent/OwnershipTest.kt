@@ -48,6 +48,7 @@ import org.enciyo.agentspawn.features.auth.AuthService
 import org.enciyo.agentspawn.features.auth.FakeUsers
 import org.enciyo.agentspawn.features.auth.RecordingLogins
 import org.enciyo.agentspawn.features.auth.RecordingProvisioner
+import org.enciyo.agentspawn.features.auth.PersonalTokenRepositoryImpl
 import org.enciyo.agentspawn.features.auth.SessionRepositoryImpl
 import org.enciyo.agentspawn.features.auth.User
 import org.enciyo.agentspawn.features.auth.UserContext
@@ -83,6 +84,7 @@ class OwnershipTest {
     private val authService = AuthService(
         users = users,
         sessions = SessionRepositoryImpl(),
+        personalTokens = PersonalTokenRepositoryImpl(),
         contexts = contexts,
         provisioner = RecordingProvisioner(),
         logins = RecordingLogins(),

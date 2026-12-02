@@ -30,13 +30,10 @@ dependencies {
     implementation(libs.swagger.codegen.generator)
     implementation(libs.ktor.openapi)
     implementation(libs.ktor.routingOpenapi)
-    implementation(libs.swagger.codegen.generator)
     implementation(libs.arrow.core)
 
     implementation(libs.postgresql)
     implementation(libs.h2)
-    implementation(libs.flyway.core)
-    implementation(libs.flyway.postgresql)
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)
     implementation(libs.exposed.dao)
