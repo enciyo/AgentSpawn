@@ -14,7 +14,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import org.enciyo.agentspawn.API_BASE_URL
+import org.enciyo.agentspawn.data.AgentContentCache
 import org.enciyo.agentspawn.data.Client
+import org.enciyo.agentspawn.data.ListCache
 import org.enciyo.agentspawn.data.SessionStore
 import org.enciyo.agentspawn.ui.features.accounts.AccountsViewModel
 import org.enciyo.agentspawn.ui.features.accounts.PersonalTokensViewModel
@@ -32,6 +34,8 @@ val appModule = module {
     singleOf(::SessionStore)
     single { provideHttpClient(get()) }
     singleOf(::Client)
+    singleOf(::ListCache)
+    singleOf(::AgentContentCache)
     viewModelOf(::AccountsViewModel)
     viewModelOf(::ChatViewModel)
     viewModelOf(::CustomizeViewModel)

@@ -44,7 +44,9 @@ data class DrawerActions(
     val onProcesses: () -> Unit,
     val onNewAgent: () -> Unit,
     val onSelectProvider: (String) -> Unit,
-    val onToggleGrouping: () -> Unit,
+    val onGrouped: (Boolean) -> Unit,
+    val onOrder: (ChatOrder) -> Unit,
+    val onStatusFilter: (ChatStatusFilter) -> Unit,
 )
 
 data class InputActions(
@@ -90,7 +92,9 @@ fun ChatRoute(
             onProcesses = viewModel::onProcesses,
             onNewAgent = viewModel::onNewAgent,
             onSelectProvider = viewModel::onSelectProvider,
-            onToggleGrouping = viewModel::onToggleGrouping,
+            onGrouped = viewModel::onGrouped,
+            onOrder = viewModel::onOrder,
+            onStatusFilter = viewModel::onStatusFilter,
         )
     }
     val inputActions = remember(viewModel) {

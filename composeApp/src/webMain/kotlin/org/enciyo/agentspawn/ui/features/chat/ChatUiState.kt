@@ -29,16 +29,49 @@ data class ProviderGroup(
     val agents: List<AgentDto> = emptyList(),
 )
 
+/** Sidebar chat order. The server lists chats newest first, so [Oldest] is the reverse. */
+enum class ChatOrder(val label: String) {
+    Newest("Newest first"),
+    Oldest("Oldest first"),
+}
+
+/** Sidebar status filter. */
+enum class ChatStatusFilter(val label: String, private val statuses: Set<AgentStatus>?) {
+    All("All", null),
+    Active("Running", setOf(AgentStatus.PENDING, AgentStatus.RUNNING)),
+    AwaitingApproval("Awaiting approval", setOf(AgentStatus.AWAITING_APPROVAL)),
+    Completed("Completed", setOf(AgentStatus.COMPLETED)),
+    Failed("Failed", setOf(AgentStatus.FAILED, AgentStatus.CANCELLED));
+
+    fun matches(status: AgentStatus): Boolean = statuses == null || status in statuses
+}
+
 data class DrawerState(
     val providerGroups: List<ProviderGroup> = emptyList(),
     val selectedAgentId: String? = null,
     val selectedProviderId: String = AgentProvider.Cursor.name,
     val isGrouped: Boolean = true,
+    val order: ChatOrder = ChatOrder.Newest,
+    val statusFilter: ChatStatusFilter = ChatStatusFilter.All,
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
 ) {
     val agents: List<AgentDto>
         get() = providerGroups.flatMap { it.agents }
+
+    /** Chats after the status filter and ordering; what the sidebar lists. */
+    val visibleAgents: List<AgentDto>
+        get() = agents.arrange()
+
+    /** Groups with at least one chat left after the filter. */
+    val visibleGroups: List<ProviderGroup>
+        get() = providerGroups
+            .map { it.copy(agents = it.agents.arrange()) }
+            .filter { it.agents.isNotEmpty() }
+
+    private fun List<AgentDto>.arrange(): List<AgentDto> =
+        filter { statusFilter.matches(it.status) }
+            .let { if (order == ChatOrder.Oldest) it.reversed() else it }
 
     val selectedProvider: ProviderInfo
         get() = ProviderCatalog.byId(selectedProviderId)

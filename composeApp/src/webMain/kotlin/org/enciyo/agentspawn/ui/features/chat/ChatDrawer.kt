@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.outlined.ViewSidebar
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import org.enciyo.agentspawn.AppVersion
 import org.enciyo.agentspawn.api.AgentDto
 import org.enciyo.agentspawn.api.AgentStatus.*
+import org.enciyo.agentspawn.ui.design.AppDropdownMenu
 import org.enciyo.agentspawn.ui.design.DrawerTokens
 import org.enciyo.agentspawn.ui.features.components.AppItem
 import org.enciyo.agentspawn.ui.features.components.AppItemLeading
@@ -155,13 +157,10 @@ internal fun DrawerContent(
             isSettingsSelected = isSettingsSelected,
             isProcessesSelected = isProcessesSelected,
         )
-        ChatsSectionHeader(
-            isGrouped = state.isGrouped,
-            onToggleGrouping = actions.onToggleGrouping,
-        )
+        ChatsSectionHeader(state = state, actions = actions)
         if (state.isGrouped) {
             ProviderGroupedAgentList(
-                groups = state.providerGroups.filter { it.agents.isNotEmpty() },
+                groups = state.visibleGroups,
                 selectedAgentId = state.selectedAgentId,
                 selectedProviderId = state.selectedProviderId,
                 onAgent = actions.onAgent,
@@ -171,7 +170,7 @@ internal fun DrawerContent(
             )
         } else {
             FlatAgentList(
-                agents = state.agents,
+                agents = state.visibleAgents,
                 selectedAgentId = state.selectedAgentId,
                 onAgent = actions.onAgent,
                 onDeleteAgent = actions.onDeleteAgent,
@@ -227,12 +226,17 @@ private fun DrawerActions(
     )
 }
 
-/** "Chats" label with a filter icon that toggles grouping by provider. */
+/** "Chats" label with a filter icon that opens the grouping, ordering and status menu. */
 @Composable
 private fun ChatsSectionHeader(
-    isGrouped: Boolean,
-    onToggleGrouping: () -> Unit,
+    state: DrawerState,
+    actions: DrawerActions,
 ) {
+    var isMenuOpen by remember { mutableStateOf(false) }
+    fun pick(action: () -> Unit) {
+        action()
+        isMenuOpen = false
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -245,18 +249,58 @@ private fun ChatsSectionHeader(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         )
-        Icon(
-            imageVector = Icons.Outlined.FilterList,
-            contentDescription = "Group by provider",
-            tint = if (isGrouped) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(onClick = onToggleGrouping)
-                .padding(4.dp)
-                .size(16.dp),
-        )
+        Box {
+            Icon(
+                imageVector = Icons.Outlined.FilterList,
+                contentDescription = "Group, order and filter chats",
+                // Highlighted while a status filter hides some chats
+                tint = if (state.statusFilter != ChatStatusFilter.All) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { isMenuOpen = true }
+                    .padding(4.dp)
+                    .size(16.dp),
+            )
+            AppDropdownMenu(
+                expanded = isMenuOpen,
+                onDismissRequest = { isMenuOpen = false },
+                modifier = Modifier.width(200.dp),
+            ) {
+                ChatMenuLabel("Grouping")
+                MenuRow("Provider", state.isGrouped) { pick { actions.onGrouped(true) } }
+                MenuRow("None", !state.isGrouped) { pick { actions.onGrouped(false) } }
+                ChatMenuDivider()
+                ChatMenuLabel("Ordering")
+                ChatOrder.entries.forEach { order ->
+                    MenuRow(order.label, state.order == order) { pick { actions.onOrder(order) } }
+                }
+                ChatMenuDivider()
+                ChatMenuLabel("Status")
+                ChatStatusFilter.entries.forEach { filter ->
+                    MenuRow(filter.label, state.statusFilter == filter) { pick { actions.onStatusFilter(filter) } }
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun ChatMenuLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun ChatMenuDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
 }
 
 @Composable

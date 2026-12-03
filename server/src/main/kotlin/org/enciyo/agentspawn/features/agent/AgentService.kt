@@ -55,7 +55,7 @@ class AgentService(
 
     // Each one starts a CLI/ACP process; cached for a while since the frontend asks often.
     // Every user has its own CLI accounts and files, so all caches are keyed "<userId>:<key>" (see userKey).
-    private val statusCache = TtlCache<String, ShellResult>(1.minutes)
+    private val statusCache = TtlCache<String, ShellResult>(10.minutes)
 
     // "Not logged in" is cached separately and shorter: each status check starts a CLI process
     private val notLoggedInUntil = ConcurrentHashMap<String, TimeMark>()
@@ -94,7 +94,10 @@ class AgentService(
         agentRepository.agentById(id, currentUser().userId) ?: raise(AppError.NotFound("Agent not found: $id"))
     }
 
-    /** Returns empty history while the agent is running; the run's stream already carries it via the `session/load` replay. */
+    /**
+     * Returns empty history while the agent is running; the run's stream already carries it via the `session/load` replay.
+     * Fails with [AppError.Internal] when the history of a finished chat cannot be read (e.g. its workspace is gone).
+     */
     suspend fun agentById(id: String): Either<AppError, AgentContentDto> = either {
         val agent = ownAgent(id).bind()
         val updates = when {
@@ -102,7 +105,9 @@ class AgentService(
             else -> streamHub.lastRun(id)
                 ?: historyCache.getOrLoad(userKey(id)) { acp { agent.provider.provide().acp.history(projectDir(id), agent.sessionKey) } }
                     .onLeft { println("[ACP] history unavailable for $id: ${it.message}") }
-                    .getOrElse { emptyList() }
+                    // An empty list here would look like an empty chat and overwrite the client's cached history
+                    .mapLeft { AppError.Internal("Chat history could not be loaded") }
+                    .bind()
         }
         AgentContentDto(
             chatId = agent.id,
@@ -404,7 +409,7 @@ class AgentService(
         .onRight { emitToCurrentUser(AgentLifecycleEvent.ProviderAuthChanged(provider, false)) }
 
     /**
-     * Logged in is cached for a minute, "not logged in" for [NOT_LOGGED_IN_TTL].
+     * Logged in is cached for ten minutes, "not logged in" for [NOT_LOGGED_IN_TTL].
      * While a login is in progress every poll asks the CLI, so the finished login shows up at once.
      */
     suspend fun status(provider: String): Either<AppError, ShellResult> {

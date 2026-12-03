@@ -140,7 +140,7 @@ private fun DropdownChip(
 
 /** Menu row: 8dp rounded hover target, trailing check for the selected item. */
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     text: String,
     isSelected: Boolean,
     onClick: () -> Unit,

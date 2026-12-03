@@ -6,10 +6,14 @@ import arrow.core.Either
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.enciyo.agentspawn.api.*
+import org.enciyo.agentspawn.data.AgentContentCache
 import org.enciyo.agentspawn.data.Client
+import org.enciyo.agentspawn.data.ListCache
 
 class ChatViewModel(
     private val client: Client,
+    private val listCache: ListCache,
+    private val agentCache: AgentContentCache,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatUiState())
@@ -62,73 +66,93 @@ class ChatViewModel(
      */
     private fun loadModels(provider: AgentProvider, preferred: String = "") {
         viewModelScope.launch {
-            client.agentModels(provider)
-                .onRight { models ->
-                    val openChat = state.value.drawer.agents.find { it.id == state.value.drawer.selectedAgentId }
-                    updateInput {
-                        copy(
-                            models = models,
-                            selectedModel = models.matching(preferred.ifBlank { openChat?.lastModel ?: selectedModel }),
-                        )
-                    }
+            loadCached(
+                key = ListCache.modelsKey(provider.name),
+                fetch = { client.agentModels(provider) },
+            ) { models ->
+                val openChat = state.value.drawer.agents.find { it.id == state.value.drawer.selectedAgentId }
+                updateInput {
+                    copy(
+                        models = models,
+                        selectedModel = models.matching(preferred.ifBlank { openChat?.lastModel ?: selectedModel }),
+                    )
                 }
-                .onLeft { emitError(it) }
+            }
         }
     }
 
     private fun loadRepositories(repo: String = "", autoSelect: Boolean = true) {
         relaunch(KEY_REPOS) {
-            updateInput { copy(isRepoLoading = true) }
-            client.searchRepo(repo)
-                .onRight {
-                    // An open chat owns its repo/branch; picking the first result would overwrite them
-                    val autoSelect = autoSelect && !isChatOpen()
-                    updateInput {
-                        copy(
-                            isRepoLoading = false,
-                            repositories = it,
-                            selectedRepository = if (autoSelect) it.firstOrNull().orEmpty() else selectedRepository,
-                            branches = if (autoSelect) emptyList() else branches,
-                            searchBranch = if (autoSelect) "" else searchBranch,
-                            selectedBranch = if (autoSelect) "" else selectedBranch,
-                            targetBranch = if (autoSelect) "" else targetBranch
-                        )
-                    }
-                    if (autoSelect) {
-                        loadBranches()
-                    }
+            loadCached(
+                key = ListCache.reposKey(repo),
+                setLoading = { updateInput { copy(isRepoLoading = it) } },
+                fetch = { client.searchRepo(repo) },
+            ) { repos ->
+                // An open chat owns its repo/branch; a repo that is still listed stays selected,
+                // so the fresh copy of a cached list doesn't reset the user's pick
+                val select = autoSelect && !isChatOpen() && state.value.input.selectedRepository !in repos
+                updateInput {
+                    copy(
+                        isRepoLoading = false,
+                        repositories = repos,
+                        selectedRepository = if (select) repos.firstOrNull().orEmpty() else selectedRepository,
+                        branches = if (select) emptyList() else branches,
+                        searchBranch = if (select) "" else searchBranch,
+                        selectedBranch = if (select) "" else selectedBranch,
+                        targetBranch = if (select) "" else targetBranch
+                    )
                 }
-                .onLeft {
-                    updateInput { copy(isRepoLoading = false) }
-                    emitError(it)
-                }
+                if (select) loadBranches()
+            }
         }
     }
 
     private fun loadBranches(branch: String = "", autoSelect: Boolean = true) {
         relaunch(KEY_BRANCHES) {
-            updateInput { copy(isBranchLoading = true) }
-            client.searchBranch(branch, state.value.input.selectedRepository)
-                .onRight {
-                    val autoSelect = autoSelect && !isChatOpen()
-                    updateInput {
-                        val newBranch = if (autoSelect) it.firstOrNull().orEmpty() else selectedBranch
-                        copy(
-                            isBranchLoading = false,
-                            branches = it,
-                            selectedBranch = newBranch,
-                            // Repo+branch seçilince targetBranch boşsa auto-generate et
-                            targetBranch = if (autoSelect && targetBranch.isBlank() && it.isNotEmpty())
-                                generateBranchName(text)
-                            else targetBranch,
-                        )
-                    }
+            val repo = state.value.input.selectedRepository
+            loadCached(
+                key = ListCache.branchesKey(repo, branch),
+                setLoading = { updateInput { copy(isBranchLoading = it) } },
+                fetch = { client.searchBranch(branch, repo) },
+            ) { list ->
+                val auto = autoSelect && !isChatOpen()
+                val select = auto && state.value.input.selectedBranch !in list
+                updateInput {
+                    copy(
+                        isBranchLoading = false,
+                        branches = list,
+                        selectedBranch = if (select) list.firstOrNull().orEmpty() else selectedBranch,
+                        // Repo+branch seçilince targetBranch boşsa auto-generate et
+                        targetBranch = if (auto && targetBranch.isBlank() && list.isNotEmpty())
+                            generateBranchName(text)
+                        else targetBranch,
+                    )
                 }
-                .onLeft {
-                    updateInput { copy(isBranchLoading = false) }
-                    emitError(it)
-                }
+            }
         }
+    }
+
+    /**
+     * Stale-while-revalidate: shows the cached list at once (no loading state), then replaces it with the fresh one.
+     * The loading flag only turns on when nothing is cached; a failed refresh keeps the cached list and stays silent.
+     */
+    private suspend fun loadCached(
+        key: String,
+        setLoading: (Boolean) -> Unit = {},
+        fetch: suspend () -> Either<Throwable, List<String>>,
+        apply: (List<String>) -> Unit,
+    ) {
+        val cached = listCache.get(key)
+        if (cached != null) apply(cached) else setLoading(true)
+        fetch()
+            .onRight {
+                listCache.put(key, it)
+                if (it != cached) apply(it) else setLoading(false)
+            }
+            .onLeft {
+                setLoading(false)
+                if (cached == null) emitError(it)
+            }
     }
 
     /** Observes the agent lifecycle events via SSE while the tab is visible; stream is cancelled while hidden. */
@@ -387,32 +411,40 @@ class ChatViewModel(
     private suspend fun fetchAgent(id: String): AgentContentDto? =
         client.getAgent(id)
             .onRight {
-                // A running agent's history comes from the stream; show loading until then
-                if (it.status.isActive) {
-                    updateMessage { copy(status = it.status, isLoading = messages.isEmpty()) }
-                } else {
-                    updateMessage {
-                        copy(messages = it.updates.toTranscript().messages.reversed(), status = it.status, isLoading = false)
-                    }
-                }
-                updateInput {
-                    val updated = copy(
-                        selectedRepository = it.repository,
-                        selectedBranch = it.branch,
-                        isScratch = it.repository.isBlank(),
-                        isEnabled = it.status.isActive.not()
-                    )
-                    if (isPending && it.status.isActive.not()) {
-                        updated.copy(isEnabled = true, text = "", isPending = false)
-                    } else {
-                        updated
-                    }
-                }
+                agentCache.put(id, it)
+                applyContent(it)
             }
             .onLeft {
-                updateMessage { copy(errorMessage = it.message, status = AgentStatus.FAILED, isLoading = false) }
+                // A cached chat stays on screen when only the refresh failed
+                if (agentCache.get(id) == null) {
+                    updateMessage { copy(errorMessage = it.message, status = AgentStatus.FAILED, isLoading = false) }
+                }
             }
             .getOrNull()
+
+    private fun applyContent(content: AgentContentDto) {
+        // A running agent's history comes from the stream; show loading until then
+        if (content.status.isActive) {
+            updateMessage { copy(status = content.status, isLoading = messages.isEmpty()) }
+        } else {
+            updateMessage {
+                copy(messages = content.updates.toTranscript().messages.reversed(), status = content.status, isLoading = false)
+            }
+        }
+        updateInput {
+            val updated = copy(
+                selectedRepository = content.repository,
+                selectedBranch = content.branch,
+                isScratch = content.repository.isBlank(),
+                isEnabled = content.status.isActive.not()
+            )
+            if (isPending && content.status.isActive.not()) {
+                updated.copy(isEnabled = true, text = "", isPending = false)
+            } else {
+                updated
+            }
+        }
+    }
 
     fun onDeleteAgent(agent: AgentDto) {
         viewModelScope.launch {
@@ -424,6 +456,7 @@ class ChatViewModel(
 
     /** Drops the chat from the sidebar; if it was open, falls back to a new chat. */
     private fun removeAgentFromDrawer(id: String) {
+        agentCache.remove(id)
         updateDrawer {
             copy(providerGroups = providerGroups.map { group -> group.copy(agents = group.agents.filterNot { it.id == id }) })
         }
@@ -457,6 +490,8 @@ class ChatViewModel(
         }
         cancel(KEY_REPOS)
         cancel(KEY_BRANCHES)
+        // Show the last known history at once; loadAgent() refreshes it
+        agentCache.get(agent.id)?.let(::applyContent)
         loadAgent(agent.id)
     }
 
@@ -542,8 +577,16 @@ class ChatViewModel(
         loadRepositories(autoSelect = !isChatOpen())
     }
 
-    fun onToggleGrouping() {
-        updateDrawer { copy(isGrouped = !isGrouped) }
+    fun onGrouped(isGrouped: Boolean) {
+        updateDrawer { copy(isGrouped = isGrouped) }
+    }
+
+    fun onOrder(order: ChatOrder) {
+        updateDrawer { copy(order = order) }
+    }
+
+    fun onStatusFilter(filter: ChatStatusFilter) {
+        updateDrawer { copy(statusFilter = filter) }
     }
 
     fun onNewAgent() {
@@ -558,6 +601,9 @@ class ChatViewModel(
                 input = InputState(
                     models = input.models,
                     selectedModel = input.selectedModel,
+                    // Keep the list visible; loadRepositories() below refreshes it quietly
+                    repositories = input.repositories,
+                    isRepoLoading = false,
                 ),
                 mainPane = MainPane.Chat,
             )

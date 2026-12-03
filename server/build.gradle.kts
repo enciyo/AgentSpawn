@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.arrow.core)
 
     implementation(libs.postgresql)
+    implementation(libs.hikari)
     implementation(libs.h2)
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)

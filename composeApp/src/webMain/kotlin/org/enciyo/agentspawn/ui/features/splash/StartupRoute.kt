@@ -41,9 +41,11 @@ private fun AccountsStartup(
 ) {
     val state by viewModel.state.collectAsState()
     val isCheckingAuthentication = state.isLoading || state.githubState.isLoading
-    val shouldOpenChat = !isCheckingAuthentication && state.isGithubConnected && state.isLoggedIn
+    // Don't wait for the slowest provider: one logged-in provider and GitHub are enough to open the chat.
+    // Each status check starts a CLI process on the server (up to 10 s cold), so waiting for all is slow.
+    val shouldOpenChat = state.isGithubConnected && state.isLoggedIn
 
-    LaunchedEffect(isCheckingAuthentication, state.isGithubConnected, state.isLoggedIn) {
+    LaunchedEffect(shouldOpenChat) {
         if (shouldOpenChat) {
             onNavigateChat()
         }

@@ -10,6 +10,8 @@ import io.github.smiley4.ktorredoc.redoc
 import io.ktor.server.sse.SSE
 import io.ktor.http.*
 import io.ktor.server.application.*
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
 import io.ktor.server.auth.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
@@ -122,7 +124,16 @@ private fun Application.configureDatabases(appConfig: AppConfig) {
     val user = appConfig.database.user
     val password = appConfig.database.password
 
-    // Schema is owned by the DB side; the app only connects
-    // DriverManager skips a null user/password, so credentials inside the connection string still apply
-    Database.connect(getNewConnection = { java.sql.DriverManager.getConnection(jdbcUrl, user, password) })
+    // Schema is owned by the DB side; the app only connects.
+    // A pool reuses open connections: opening a new one per transaction cost ~0.7 s each to the remote DB.
+    // A null user/password is skipped, so credentials inside the connection string still apply.
+    val pool = HikariDataSource(HikariConfig().apply {
+        this.jdbcUrl = jdbcUrl
+        user?.let { username = it }
+        password?.let { this.password = it }
+        maximumPoolSize = 10
+        minimumIdle = 2
+    })
+    monitor.subscribe(ApplicationStopped) { pool.close() }
+    Database.connect(pool)
 }
