@@ -120,17 +120,6 @@ fun AppDropdownMenu(
     )
 }
 
-/** Muted section label inside menus and lists ("Recents", "Cloud", "Installed"). */
-@Composable
-fun AppSectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = AppPalette.TextMuted,
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
-
 /** Pill tabs: active tab gets a filled pill, the rest are muted text ("Mine / Team / Explore"). */
 @Composable
 fun AppPillTabs(

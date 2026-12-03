@@ -1,10 +1,12 @@
 package org.enciyo.agentspawn.features.github
 
+import arrow.core.Either
 import arrow.core.raise.context.bind
 import arrow.core.raise.either
 import arrow.core.raise.Raise
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -18,14 +20,21 @@ import org.enciyo.agentspawn.cli.Folders
 import org.enciyo.agentspawn.cli.GitCli
 import org.enciyo.agentspawn.cli.GitHubCli
 import org.enciyo.agentspawn.features.auth.currentUser
+import org.enciyo.agentspawn.features.secrets.SecretKind
+import org.enciyo.agentspawn.features.secrets.SecretStore
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 
 
+/**
+ * The user's GitHub token lives in [SecretStore] and reaches every gh/git process as `GH_TOKEN`.
+ * `gh auth login` still writes it to hosts.yml first; [status] moves it into the store.
+ */
 class GithubService(
     private val gitCli: GitCli,
     private val gitHubCli: GitHubCli,
+    private val secretStore: SecretStore,
 ) {
 
     // Each user has its own GitHub account, so caches are keyed by user id (or by the user's absolute repo dir)
@@ -41,6 +50,7 @@ class GithubService(
 
     companion object {
         private val ONE_TIME_CODE_REGEX = Regex("""one-time code:\s*([A-Z0-9-]+)""", RegexOption.IGNORE_CASE)
+        private val authStatusJson = Json { ignoreUnknownKeys = true }
     }
 
 
@@ -60,6 +70,7 @@ class GithubService(
         val repoFolder = Folders.getRepoFolder(repoUrl)
         // Same folder for the shell, but a different clone per user: "~" is each user's home
         val repoDir = Folders.getRepoDir(repoUrl)
+        ensureSuccess(gitHubCli.setupGit().bind(), "gh auth setup-git failed")
         // Concurrent chats on the same repo must not clone/fetch into the same folder at once
         repoLocks.computeIfAbsent(repoDir) { Mutex() }.withLock {
             if (File(repoDir, ".git").exists()) {
@@ -140,24 +151,44 @@ class GithubService(
         return result
     }
 
+    /**
+     * The user's logged in GitHub accounts. It also finishes a device login: the token gh left in hosts.yml
+     * moves to the secret store, then the hosts.yml logins are removed so no plaintext token stays on disk.
+     * Logins made before tokens moved to the DB migrate the same way.
+     */
     suspend fun status() = either {
-        val status = gitHubCli.status().bind()
-        status.output.split("\n\n")
-            .mapNotNull { account ->
-                val lines = account.lines()
-                val nameLine = lines.firstOrNull { it.contains("Logged in to") } ?: return@mapNotNull null
-                val name = nameLine.substringAfter("account ").substringBefore(" (").trim()
-                val activeLine = lines.firstOrNull { it.contains("Active account") } ?: return@mapNotNull null
-                val active = activeLine.substringAfter("Active account: ").trim() == "true"
-                val scopeLine = lines.firstOrNull { it.contains("Token scopes") } ?: return@mapNotNull null
-                val scopes = scopeLine.substringAfter("Token scopes: ").trim().removeSurrounding("'").split("', '")
-                    .map { it.trim() }
-                GithubStatus(
-                    name = name,
-                    active = active,
-                    scopes = scopes,
-                )
-            }
+        val userId = currentUser().userId
+        val hasStoredToken = storeFileToken(userId).bind()
+        val accounts = authAccounts().bind()
+        // Only once the store has a token: a failed store must leave the login in hosts.yml
+        val fileLogins = if (hasStoredToken) accounts.filter { it.isSavedByGh } else emptyList()
+        // A failed logout is retried on the next status call
+        fileLogins.forEach { gitHubCli.logout(it.login) }
+        (accounts - fileLogins.toSet())
+            .filter { it.state == AuthAccount.SUCCESS }
+            .map { GithubStatus(name = it.login, active = it.active, scopes = it.scopeList()) }
+    }
+
+    /**
+     * Moves the token of the latest `gh auth login` from hosts.yml into the secret store; it replaces a stored
+     * token, since hosts.yml only keeps a token until it is moved here. Returns whether the user has a stored token.
+     */
+    private suspend fun storeFileToken(userId: Int): Either<AppError, Boolean> = either {
+        val fileToken = gitHubCli.fileToken().bind()
+        if (fileToken.exitCode != 0 || fileToken.output.isBlank()) {
+            return@either secretStore.get(userId, SecretKind.GITHUB) != null
+        }
+        secretStore.put(userId, SecretKind.GITHUB, fileToken.output.trim())
+        // The new login may be another account
+        searchOwnersCache.invalidate(userId)
+        true
+    }
+
+    /** Every account gh knows: the `GH_TOKEN` one and the logins in hosts.yml. */
+    private suspend fun authAccounts() = either {
+        val result = ensureSuccess(gitHubCli.status().bind(), "gh auth status failed")
+        runCatching { authStatusJson.decodeFromString<AuthStatus>(result.output).hosts.values.flatten() }
+            .getOrElse { raise(AppError.Internal("Unexpected gh auth status output: ${result.output.take(200)}")) }
     }
 
     suspend fun login() = either {
@@ -176,10 +207,12 @@ class GithubService(
     }
 
     suspend fun logout() = either {
-        searchOwnersCache.invalidate(currentUser().userId)
-        val status = status().bind()
-        status.forEach {
-            gitHubCli.logout(it.name).bind()
+        val userId = currentUser().userId
+        searchOwnersCache.invalidate(userId)
+        secretStore.delete(userId, SecretKind.GITHUB)
+        // Also logins still in hosts.yml, e.g. a device login whose token was not moved to the store yet
+        authAccounts().bind().filter { it.isSavedByGh }.forEach {
+            gitHubCli.logout(it.login).bind()
         }
         true
     }
@@ -224,14 +257,16 @@ class GithubService(
         branches.filter { it.contains(key, ignoreCase = true) }
     }
 
+    /** Masked, e.g. `gho_...x9`; from the secret store, or from hosts.yml for a login not moved there yet. */
     suspend fun token() = either {
-        val result = gitHubCli.token().bind()
-        val key = "no oauth token found"
-        if (result.output.contains(key) || result.output.isEmpty())
-            raise(AppError.NotFound(result.output.trim()))
-        result.output.substringAfter(key).trim().let {
-            "${it.take(4)}...${it.takeLast(2)}"
+        val token = secretStore.get(currentUser().userId, SecretKind.GITHUB) ?: run {
+            val fileToken = gitHubCli.fileToken().bind()
+            if (fileToken.exitCode != 0 || fileToken.output.isBlank()) {
+                raise(AppError.NotFound(fileToken.error.ifBlank { "No GitHub token" }.trim()))
+            }
+            fileToken.output.trim()
         }
+        "${token.take(4)}...${token.takeLast(2)}"
     }
 
 
@@ -243,6 +278,31 @@ class GithubService(
         }
             .onFailure { print(it) }
             .getOrElse { emptyList() }
+}
+
+/** `gh auth status --json hosts`, e.g. `{"hosts":{"github.com":[{"state":"success","login":"octo",...}]}}`. */
+@Serializable
+private data class AuthStatus(val hosts: Map<String, List<AuthAccount>> = emptyMap())
+
+@Serializable
+private data class AuthAccount(
+    /** `success`, or `error`/`timeout` when GitHub rejected or didn't answer for the token. */
+    val state: String,
+    val active: Boolean = false,
+    val login: String = "",
+    /** `GH_TOKEN` for the stored token, else where gh keeps it: the hosts.yml path, or `keyring`. */
+    val tokenSource: String = "",
+    /** e.g. `gist, read:org, repo`; empty for fine-grained tokens. */
+    val scopes: String = "",
+) {
+    /** gh's own rule: a token from an env var (`GH_TOKEN`, `GITHUB_TOKEN`) is not gh's to log out. */
+    val isSavedByGh get() = !tokenSource.endsWith("_TOKEN")
+
+    fun scopeList() = scopes.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+    companion object {
+        const val SUCCESS = "success"
+    }
 }
 
 

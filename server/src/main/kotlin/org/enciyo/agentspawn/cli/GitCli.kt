@@ -11,6 +11,16 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
 
     private object GitCommand {
         data class Workspace(val path: String) : Command("-C $path")
+
+        /**
+         * Authenticates https remotes on github.com through gh, the way `gh repo clone` does, so fetch/push work
+         * with the user's GH_TOKEN alone. The server's `gh auth login` runs without a terminal, so it never
+         * writes a credential helper to ~/.gitconfig; the empty value drops any other helper configured there.
+         */
+        data object GhCredentials : Command(
+            "-c credential.https://github.com.helper= -c 'credential.https://github.com.helper=!gh auth git-credential'"
+        )
+
         data class Add(val path: String = ".") : Command("add $path")
         data class Commit(val message: String) : Command("commit -m '$message'")
         // -B resets a leftover local branch (e.g. from a deleted chat sharing the same clone)
@@ -34,6 +44,7 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
     /** Updates remote refs of the shared clone so new worktrees start from the latest commits. */
     suspend fun fetch(workSpace: String) = run(
         GitCommand.Workspace(workSpace),
+        GitCommand.GhCredentials,
         GitCommand.Fetch,
     )
 
@@ -88,6 +99,7 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
 
     suspend fun push(branch: String, workSpace: String) = run(
         GitCommand.Workspace(workSpace),
+        GitCommand.GhCredentials,
         GitCommand.Push(branch),
         timeout = GIT_TIMEOUT
     )
@@ -101,6 +113,7 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
 
     suspend fun pull(branch: String, workSpace: String) = run(
         GitCommand.Workspace(workSpace),
+        GitCommand.GhCredentials,
         GitCommand.Pull(branch),
         timeout = GIT_TIMEOUT
     )

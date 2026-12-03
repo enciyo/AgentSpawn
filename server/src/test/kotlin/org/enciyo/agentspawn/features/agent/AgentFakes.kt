@@ -47,7 +47,6 @@ internal class FakeAgentCli(override val acp: AcpAgent) : AgentCli {
     override suspend fun login() = ok()
     override suspend fun logout() = ok()
     override suspend fun status() = ok("Logged in as ${currentUser().username}")
-    override suspend fun listChats(): Either<AppError, List<String>> = Either.Right(emptyList())
     override suspend fun clear() {
         clearedBy += currentUserOrNull()?.userId
     }

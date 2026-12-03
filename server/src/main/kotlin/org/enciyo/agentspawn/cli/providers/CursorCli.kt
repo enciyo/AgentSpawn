@@ -54,16 +54,6 @@ class CursorCli(
             timeout = 2,
         )
 
-    override suspend fun listChats(): Either<AppError, List<String>> =
-        // ACP: ~/.cursor/acp-sessions/{sessionId}/, legacy CLI chats: ~/.cursor/chats/{projectHash}/{chatId}/
-        fileCli.list("-1d $PATH/acp-sessions/*/ $PATH/chats/*/*/")
-            .map { lines ->
-                lines.map { it.trim().trimEnd('/') }
-                    .map { it.substringAfterLast('/') }
-                    .filter { it.isNotBlank() && !it.contains(':') }
-                    .distinct()
-            }
-
     override suspend fun clear() {
         fileCli.delete("$PATH/chats/")
         fileCli.delete("$PATH/acp-sessions/")

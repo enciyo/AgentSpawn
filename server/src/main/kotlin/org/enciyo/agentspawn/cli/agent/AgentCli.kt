@@ -17,6 +17,5 @@ interface AgentCli {
         Either.Left(AppError.Internal("This provider does not take a login code."))
     suspend fun logout(): Either<AppError, ShellResult>
     suspend fun status(): Either<AppError, ShellResult>
-    suspend fun listChats(): Either<AppError, List<String>>
     suspend fun clear()
 }

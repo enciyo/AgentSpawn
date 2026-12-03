@@ -92,8 +92,8 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends gh && \
     rm -rf /var/lib/apt/lists/*
 
-# Cursor CLI goes to /opt/cursor, not /root (mode 700): user accounts run it with `env -i`,
-# whose PATH only has the system bin directories, so it is linked into /usr/local/bin.
+# Cursor CLI goes to /opt/cursor, not /root (mode 700): user accounts run it without the server's
+# environment, and their PATH only has the system bin directories, so it is linked into /usr/local/bin.
 RUN curl -fsSL https://cursor.com/install | HOME=/opt/cursor bash && \
     ln -s /opt/cursor/.local/bin/agent /usr/local/bin/agent && \
     ln -s /opt/cursor/.local/bin/cursor-agent /usr/local/bin/cursor-agent && \

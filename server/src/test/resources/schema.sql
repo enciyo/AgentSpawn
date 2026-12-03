@@ -21,6 +21,16 @@ CREATE TABLE personal_tokens (
     "createdAt" BIGINT       NOT NULL
 );
 
+-- Users' CLI tokens (GH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN), AES-256-GCM encrypted with SECRETS_KEY.
+-- "userId" and kind are bound into the ciphertext, so a row copied to another user or kind fails to decrypt.
+CREATE TABLE user_secrets (
+    "userId"   INT         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind       VARCHAR(32) NOT NULL,
+    ciphertext BYTEA       NOT NULL,
+    nonce      BYTEA       NOT NULL,
+    PRIMARY KEY ("userId", kind)
+);
+
 CREATE TABLE agent (
     id           SERIAL PRIMARY KEY,
     "userId"     INT          NOT NULL REFERENCES users(id) ON DELETE CASCADE,

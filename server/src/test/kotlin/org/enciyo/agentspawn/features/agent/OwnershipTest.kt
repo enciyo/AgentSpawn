@@ -58,6 +58,7 @@ import org.enciyo.agentspawn.features.auth.UserRepository
 import org.enciyo.agentspawn.features.auth.UserRepositoryImpl
 import org.enciyo.agentspawn.features.github.GithubService
 import org.enciyo.agentspawn.features.process.ProcessService
+import org.enciyo.agentspawn.features.secrets.FakeSecretStore
 import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
 import java.io.File
@@ -95,7 +96,7 @@ class OwnershipTest {
     private val shell = RecordingShell()
     private val scope = CoroutineScope(SupervisorJob())
     private val hub = AgentStreamHub()
-    private val githubService = GithubService(GitCli(shell), GitHubCli(shell))
+    private val githubService = GithubService(GitCli(shell), GitHubCli(shell), FakeSecretStore())
 
     // A background run stops when the agent starts: the recording shell never creates the chat folder (its cwd)
     private val agentCli = FakeAgentCli(AcpAgent(command = "true", launcher = ProcessLauncher(isolationEnabled = false)))

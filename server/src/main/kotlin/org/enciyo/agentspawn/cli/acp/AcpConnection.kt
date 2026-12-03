@@ -156,7 +156,7 @@ class AcpConnection private constructor(
         }
 
         /** Starts [command] for [user]; the caller resolves [user] because reader coroutines run outside its context. */
-        fun start(
+        suspend fun start(
             launcher: ProcessLauncher,
             user: UserContext?,
             command: String,

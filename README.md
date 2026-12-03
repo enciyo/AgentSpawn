@@ -258,6 +258,7 @@ Create a `.env` file next to `docker-compose.yml` (it is git-ignored):
 DATABASE_URL=postgresql://<user>:<password>@<host>:5432/<db>?sslmode=require   # from the DB team
 ADMIN_USERNAME=admin              # first admin, created only while there are no users
 ADMIN_PASSWORD=<admin password>
+SECRETS_KEY=<output of: openssl rand -base64 32>   # encrypts stored CLI tokens; keep it, never commit it
 ```
 
 ```bash
@@ -302,6 +303,7 @@ Each user's agents run as that user's own Linux account (`as_u<id>`), with a pri
 | `DATABASE_USER` / `DATABASE_PASSWORD` | — | Only if the connection string carries no credentials |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | First admin, created only while there are no users |
 | `USERS_ROOT` | `/data/users` (`~/.agentspawn-users` in development) | Parent of the user homes |
+| `SECRETS_KEY` | — (required) | Base64 of 32 random bytes (`openssl rand -base64 32`); encrypts the users' stored CLI tokens. Changing it makes them unreadable |
 | `ISOLATION_ENABLED` | `false` (`true` in Docker Compose) | Runs each user's processes as their own Linux account |
 
 ### Docker (Individual Images)

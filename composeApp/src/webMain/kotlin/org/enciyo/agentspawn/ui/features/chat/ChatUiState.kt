@@ -44,9 +44,6 @@ data class DrawerState(
         get() = ProviderCatalog.byId(selectedProviderId)
             ?: ProviderCatalog.byAgentProvider(AgentProvider.Cursor)
 
-    val loggedInProviders: List<ProviderInfo>
-        get() = providerGroups.filter { it.isLoggedIn }.map { it.provider }
-
     /** New agent StatusLine için seçilebilir (login + wired) provider isimleri. */
     val selectableProviderNames: List<String>
         get() {

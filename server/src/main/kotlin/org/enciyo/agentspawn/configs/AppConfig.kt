@@ -2,6 +2,7 @@ package org.enciyo.agentspawn.configs
 
 import io.ktor.server.config.*
 import io.ktor.util.reflect.*
+import org.enciyo.agentspawn.features.secrets.SecretsKey
 
 
 data class AppConfig(
@@ -13,6 +14,8 @@ data class AppConfig(
     /** First admin, created only while there are no users. */
     val adminUsername: String?,
     val adminPassword: String?,
+    /** Encrypts the users' stored CLI tokens; startup fails without a valid one. */
+    val secretsKey: SecretsKey,
 ) {
     companion object {
         fun from(config: ApplicationConfig) =
@@ -22,6 +25,7 @@ data class AppConfig(
                 isolationEnabled = config["settings.isolation.enabled"],
                 adminUsername = config.propertyOrNull("settings.admin.username")?.getString(),
                 adminPassword = config.propertyOrNull("settings.admin.password")?.getString(),
+                secretsKey = SecretsKey.fromBase64(config.propertyOrNull("settings.secrets_key")?.getString()),
             )
     }
 }

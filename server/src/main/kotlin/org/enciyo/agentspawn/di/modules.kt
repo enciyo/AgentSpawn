@@ -41,6 +41,9 @@ import org.enciyo.agentspawn.features.mcp.McpStatusService
 import org.enciyo.agentspawn.features.mcp.McpService
 import org.enciyo.agentspawn.features.process.ProcessService
 import org.enciyo.agentspawn.features.process.SystemStatsService
+import org.enciyo.agentspawn.features.secrets.SecretCipher
+import org.enciyo.agentspawn.features.secrets.SecretStore
+import org.enciyo.agentspawn.features.secrets.SecretStoreImpl
 import org.enciyo.agentspawn.features.shell.ShellService
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.bind
@@ -53,7 +56,8 @@ val Application.appModule
             single { CoroutineScope(SupervisorJob()) }
 
             //Cli
-            single { ProcessLauncher(get<AppConfig>().isolationEnabled) }
+            // Every process of a user gets that user's stored CLI tokens (GH_TOKEN, ...) in its environment
+            single { ProcessLauncher(get<AppConfig>().isolationEnabled, get<SecretStore>()::envFor) }
             singleOf(::SqlLiteCli)
             singleOf(::GitCli)
             singleOf(::FileCli)
@@ -86,6 +90,8 @@ val Application.appModule
             singleOf(::UserRepositoryImpl) bind UserRepository::class
             singleOf(::SessionRepositoryImpl) bind SessionRepository::class
             singleOf(::PersonalTokenRepositoryImpl) bind PersonalTokenRepository::class
+            single { SecretCipher(get<AppConfig>().secretsKey) }
+            singleOf(::SecretStoreImpl) bind SecretStore::class
             singleOf(::DefaultAgentProviderFactory) bind AgentProviderFactory::class
 
             single {

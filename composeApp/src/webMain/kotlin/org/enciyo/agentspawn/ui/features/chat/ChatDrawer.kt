@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
+import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
@@ -109,7 +110,7 @@ private fun SidebarHeader(isExpanded: Boolean, onToggle: () -> Unit) {
             Spacer(Modifier.weight(1f))
         }
         Icon(
-            imageVector = Icons.Outlined.ViewSidebar,
+            imageVector = Icons.AutoMirrored.Outlined.ViewSidebar,
             contentDescription = if (isExpanded) "Collapse sidebar" else "Expand sidebar",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier

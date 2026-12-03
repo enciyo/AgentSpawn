@@ -2,7 +2,7 @@
 # The database is external (run by the DB team); the server connects with DATABASE_URL.
 # Sıra: server (healthy) → web
 # docker compose up --build → API: 8080, Web: 3000
-# Needs a .env (never committed) with DATABASE_URL, plus ADMIN_USERNAME/ADMIN_PASSWORD for the first start.
+# Needs a .env (never committed) with DATABASE_URL and SECRETS_KEY, plus ADMIN_USERNAME/ADMIN_PASSWORD for the first start.
 # Local development with its own Postgres: see docker-compose.dev.yml.
 
 services:
@@ -26,7 +26,8 @@ services:
     # deny the remount ("mount: /proc: permission denied"); it needs CAP_SYS_ADMIN, which would
     # weaken the container far more than it helps. So users can list each other's processes and
     # their argv (/proc/<pid>/cmdline), but not their environment or open files. That is why
-    # secrets are never passed in argv or env.
+    # secrets are never passed in argv: the server's own never reach user processes, and a user's
+    # stored CLI tokens only go into the environment of that user's processes.
     environment:
       # Picks application-<env>.conf
       KTOR_ENV: development
@@ -46,6 +47,10 @@ services:
       # they can be removed again once the admin exists.
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Encrypts the users' stored CLI tokens (GitHub, Claude) in the database. Generate it once with
+      # `openssl rand -base64 32` and keep it only in .env (never committed). The server refuses to start
+      # without it, and changing it makes the stored tokens unreadable, so users would have to save them again.
+      SECRETS_KEY: ${SECRETS_KEY:-}
     volumes:
       # User homes: logins, MCP servers, repository clones and agent workspaces of every user.
       - users_home:/data/users

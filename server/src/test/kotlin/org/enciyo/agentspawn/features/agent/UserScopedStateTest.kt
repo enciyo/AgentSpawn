@@ -31,6 +31,7 @@ import org.enciyo.agentspawn.features.auth.UserContextFactory
 import org.enciyo.agentspawn.features.auth.UserRepositoryImpl
 import org.enciyo.agentspawn.features.auth.currentUser
 import org.enciyo.agentspawn.features.github.GithubService
+import org.enciyo.agentspawn.features.secrets.FakeSecretStore
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -56,7 +57,7 @@ class UserScopedStateTest {
     private val launcher = ProcessLauncher(isolationEnabled = false)
     private val agentCli = FakeAgentCli(AcpAgent(command = "sh ${fakeAcpAgent()}", launcher = launcher))
     private val scope = CoroutineScope(SupervisorJob())
-    private val githubService = GithubService(GitCli(shell), GitHubCli(shell))
+    private val githubService = GithubService(GitCli(shell), GitHubCli(shell), FakeSecretStore())
     private val service = AgentService(
         providerFactory = object : AgentProviderFactory {
             override fun provide(provider: AgentProvider): AgentCli = agentCli
@@ -156,22 +157,11 @@ class UserScopedStateTest {
     }
 
     @Test
-    fun `claude sessions are listed under the user home`() = runTest {
-        val claude = ClaudeCli(shell, FileCli(shell), launcher)
-
-        withContext(userA) { claude.listChats() }
-
-        // Claude names a session folder after its cwd: <home>/projects/<chatId> -> -<home>-projects-<chatId>
-        val key = "${userA.home}/projects".replace(Regex("[^A-Za-z0-9]"), "-")
-        assertTrue(shell.calls.single().command.contains(".claude/projects/$key-*/*.jsonl"), shell.calls.single().command)
-    }
-
-    @Test
     fun `claude reads the mcp config as the user`() = runTest {
         // Read by the server (root), a link the user planted at ~/.agentspawn/mcp.json would hand them
         // another user's MCP tokens; the user's own process can only open what the user can
         shell.output = { """{"mcpServers":{"docs":{"command":"npx","env":{"TOKEN":"t"}}}}""" }
-        val claude = ClaudeCli(shell, FileCli(shell), launcher)
+        val claude = ClaudeCli(shell, FileCli(shell), launcher, FakeSecretStore())
 
         val servers = withContext(userA) { claude.mcpServers() }
 
@@ -184,7 +174,7 @@ class UserScopedStateTest {
         shell.output = {
             """{"mcpServers":{"jira":{"url":"https://jira.example.com/sse"},"docs":{"url":"https://docs.example.com/mcp"}}}"""
         }
-        val claude = ClaudeCli(shell, FileCli(shell), launcher)
+        val claude = ClaudeCli(shell, FileCli(shell), launcher, FakeSecretStore())
 
         val servers = withContext(userA) { claude.mcpServers() }
 

@@ -80,10 +80,6 @@ class AccountsViewModel(
         }
     }
 
-    fun onNavigateToChatClick() {
-        viewModelScope.launch { _events.emit(AccountsEvent.NavigateToChat) }
-    }
-
     private fun fetchStatus(provider: AgentProvider) {
         execute(
             call = { client.statusAgent(provider) },
@@ -155,10 +151,6 @@ class AccountsViewModel(
 
     private fun updateProvider(provider: AgentProvider, block: ProviderState.() -> ProviderState) {
         _state.update { it.copy(providerStates = it.providerStates + (provider to it.provider(provider).block())) }
-    }
-
-    fun onGithubApiKeyChange(value: String) {
-        updateGithub { copy(apiKey = value) }
     }
 
     fun onConnectGithub() {

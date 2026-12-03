@@ -190,10 +190,6 @@ class Client(private val httpClient: HttpClient) {
         }
     }
 
-    suspend fun statusGithub() = fetch<List<GithubStatus>> {
-        httpClient.get("github/status")
-    }
-
     suspend fun loginGithub() = fetch<GithubLogin> {
         httpClient.get("github/login")
     }

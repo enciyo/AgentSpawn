@@ -258,6 +258,7 @@ Yapılandırma `~/.agentspawn/mcp.json` dosyasında tutulur ve ACP `session/new`
 DATABASE_URL=postgresql://<kullanıcı>:<şifre>@<sunucu>:5432/<db>?sslmode=require   # DB ekibinden
 ADMIN_USERNAME=admin              # ilk admin, yalnızca hiç kullanıcı yokken oluşturulur
 ADMIN_PASSWORD=<admin şifresi>
+SECRETS_KEY=<openssl rand -base64 32 çıktısı>   # kayıtlı CLI token'larını şifreler; saklayın, commit etmeyin
 ```
 
 ```bash
@@ -303,6 +304,7 @@ Her kullanıcının agent'ları o kullanıcının kendi Linux hesabıyla (`as_u<
 | `DATABASE_USER` / `DATABASE_PASSWORD` | — | Yalnızca bağlantı dizesinde kimlik bilgisi yoksa |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | — | İlk admin, yalnızca hiç kullanıcı yokken oluşturulur |
 | `USERS_ROOT` | `/data/users` (development'ta `~/.agentspawn-users`) | Kullanıcı ev klasörlerinin üst klasörü |
+| `SECRETS_KEY` | — (zorunlu) | 32 rastgele baytın base64'ü (`openssl rand -base64 32`); kullanıcıların kayıtlı CLI token'larını şifreler. Değişirse token'lar okunamaz |
 | `ISOLATION_ENABLED` | `false` (Docker Compose'da `true`) | Her kullanıcının süreçlerini kendi Linux hesabıyla çalıştırır |
 
 ### Docker (Tekli İmajlar)

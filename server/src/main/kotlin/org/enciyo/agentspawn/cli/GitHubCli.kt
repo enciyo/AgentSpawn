@@ -19,8 +19,9 @@ class GitHubCli(
             // blob:none downloads file contents lazily, only for commits a worktree actually checks out.
             Command("repo clone $url $name -- --no-checkout --filter=blob:none")
 
+        // JSON has the same shape whether the token comes from GH_TOKEN or hosts.yml; it always exits 0
         data object Status :
-            Command("auth status")
+            Command("auth status --json hosts")
 
         data object Login :
             Command("auth login --hostname github.com --git-protocol https --web --insecure-storage")
@@ -35,7 +36,7 @@ class GitHubCli(
             Command("pr create --repo $repoPath --title \"$title\" --body \"$body\" --base $baseBranch --head $headBranch")
 
         data class Logout(val user: String) :
-            Command("auth logout --user $user")
+            Command("auth logout --hostname github.com --user $user")
 
         data object Repositories :
             Command("repo list --json ${Json.NAME_WITH_OWNER} --limit 200")
@@ -56,8 +57,19 @@ class GitHubCli(
 
         data object Token :
             Command("auth token --hostname github.com")
+
+        // Writes the gh credential helper to the user's ~/.gitconfig; works without a login (the helper reads GH_TOKEN at use time)
+        data object SetupGit :
+            Command("auth setup-git --hostname github.com --force")
     }
 
+    /**
+     * Lets plain `git push` run by an agent in a worktree authenticate through gh.
+     * `gh auth login` only does this when it has a terminal, which the server never has.
+     */
+    suspend fun setupGit() = run(GHCommand.SetupGit, timeout = 5)
+
+    /** Device flow login; gh writes the new token to hosts.yml, even when the user already has a stored token. */
     suspend fun login() =
         run(
             GHCommand.Login,
@@ -66,11 +78,12 @@ class GitHubCli(
             env = mapOf(
                 "BROWSER" to "true",
                 "GH_BROWSER" to "true",
-            ),
+            ) + WITHOUT_ENV_TOKEN,
         )
 
+    /** Removes [user]'s login from hosts.yml; a token given through GH_TOKEN stays untouched. */
     suspend fun logout(user: String) =
-        run(GHCommand.Logout(user))
+        run(GHCommand.Logout(user), env = WITHOUT_ENV_TOKEN)
 
     suspend fun status() = run(GHCommand.Status)
 
@@ -104,6 +117,16 @@ class GitHubCli(
     ) =
         run(GHCommand.SearchBranch(search, repo))
 
-    suspend fun token() =
-        run(GHCommand.Token, timeout = 5, interruptible = true)
+    /** The token `gh auth login` saved in hosts.yml; fails with "no oauth token found" when there is none. */
+    suspend fun fileToken() =
+        run(GHCommand.Token, timeout = 5, interruptible = true, env = WITHOUT_ENV_TOKEN)
+
+    private companion object {
+        /**
+         * Replaces the stored token the launcher would inject. gh treats an empty value as unset, so it
+         * falls back to hosts.yml; with GH_TOKEN set, `gh auth login/logout` refuse to run and
+         * `gh auth token` prints the env token instead of the file's.
+         */
+        val WITHOUT_ENV_TOKEN = mapOf("GH_TOKEN" to "", "GITHUB_TOKEN" to "")
+    }
 }

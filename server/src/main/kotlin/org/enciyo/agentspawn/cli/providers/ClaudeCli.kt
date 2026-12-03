@@ -1,6 +1,8 @@
 package org.enciyo.agentspawn.cli.providers
 
 import arrow.core.Either
+import arrow.core.flatMap
+import arrow.core.raise.either
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.add
@@ -27,16 +29,24 @@ import org.enciyo.agentspawn.cli.acp.AcpAgent
 import org.enciyo.agentspawn.cli.agent.AgentCli
 import org.enciyo.agentspawn.features.auth.PendingLogins
 import org.enciyo.agentspawn.features.auth.currentUser
+import org.enciyo.agentspawn.features.secrets.SecretKind
+import org.enciyo.agentspawn.features.secrets.SecretStore
 import java.util.concurrent.ConcurrentHashMap
 
 
 private val json = Json { ignoreUnknownKeys = true }
 
 
+/**
+ * Claude logs in with `claude setup-token`: the long-lived token it prints goes to the [secretStore], and every
+ * process of the user gets it as `CLAUDE_CODE_OAUTH_TOKEN`. Users who logged in before that keep their
+ * `~/.claude/.credentials.json` login until they log out.
+ */
 class ClaudeCli(
     shellRunner: ShellRunner,
     val fileCli: FileCli,
     private val launcher: ProcessLauncher,
+    private val secretStore: SecretStore,
 ) : Cli(shellRunner), AgentCli, PendingLogins {
 
     override val program = Command.default("claude")
@@ -56,7 +66,10 @@ class ClaudeCli(
         const val ACP_COMMAND = "npx -y @agentclientprotocol/claude-agent-acp@0.93.0"
         private const val LOGIN_URL_WAIT_SECONDS = 8L
         private const val LOGIN_CODE_WAIT_SECONDS = 30L
-        private const val LOGIN_COMMAND = "claude auth login"
+        private const val LOGIN_COMMAND = "claude setup-token"
+
+        /** What status shows for a token login: `claude auth status` knows no email for it. */
+        private const val TOKEN_ACCOUNT = "Claude token"
 
         // Claude: ~/.claude/projects/{cwd with non-alphanumeric characters replaced by '-'}/{sessionId}.jsonl
         private fun projectKey(path: String) = path.replace(Regex("[^A-Za-z0-9]"), "-")
@@ -67,12 +80,20 @@ class ClaudeCli(
             "~/.claude/projects/${projectKey(Folders.expandHome(Folders.ROOT_PROJECTS))}-*"
     }
 
-    // Without a browser (Docker) `claude auth login` prints an OAuth URL and waits for the code from that page.
+    // Without a browser (Docker) `claude setup-token` prints an OAuth URL and waits for the code from that page.
     // One pending login per user, so a code one user pastes never reaches another user's login.
     private val interactiveLogins = ConcurrentHashMap<Int, InteractiveLogin>()
 
     private suspend fun interactiveLogin(): InteractiveLogin =
-        interactiveLogins.computeIfAbsent(currentUser().userId) { InteractiveLogin(LOGIN_COMMAND, launcher) }
+        interactiveLogins.computeIfAbsent(currentUser().userId) {
+            InteractiveLogin(
+                LOGIN_COMMAND,
+                launcher,
+                // The CLI treats an empty token as none: a stored, maybe revoked, token stays out of the new login
+                env = mapOf(SecretKind.CLAUDE.envVar to ""),
+                hideSecrets = ClaudeSetupToken::hide,
+            )
+        }
 
     override fun forget(userId: Int) {
         interactiveLogins.remove(userId)?.cancel()
@@ -83,12 +104,27 @@ class ClaudeCli(
 
     override suspend fun submitLoginCode(code: String): Either<AppError, ShellResult> =
         interactiveLogin().submitCode(code, waitSeconds = LOGIN_CODE_WAIT_SECONDS)
+            .flatMap { saveSetupToken(it) }
 
-    override suspend fun logout(): Either<AppError, ShellResult> =
-        run(
+    /** Stores the token the finished login printed; the result shows the output with the token hidden. */
+    internal suspend fun saveSetupToken(login: ShellResult): Either<AppError, ShellResult> = either {
+        val token = ClaudeSetupToken.find(login.output)
+            ?: raise(AppError.Internal("Claude login finished without printing a token. Start the login again."))
+        Either.catch { secretStore.put(currentUser().userId, SecretKind.CLAUDE, token) }
+            .mapLeft { AppError.Internal("The Claude token could not be saved. Start the login again.") }
+            .bind()
+        login.copy(output = ClaudeSetupToken.hide(login.output))
+    }
+
+    override suspend fun logout(): Either<AppError, ShellResult> {
+        // The token first, so the CLI logout below already runs without it
+        secretStore.delete(currentUser().userId, SecretKind.CLAUDE)
+        // A login from before tokens were stored lives in ~/.claude/.credentials.json
+        return run(
             Commands.Auth,
             Commands.Logout,
         )
+    }
 
     override suspend fun status(): Either<AppError, ShellResult> =
         run(
@@ -98,20 +134,13 @@ class ClaudeCli(
             timeout = 10,
         ).map { result ->
             val status = runCatching { Json.parseToJsonElement(result.output).jsonObject }.getOrNull()
-            val email = status
                 ?.takeIf { it["loggedIn"]?.jsonPrimitive?.booleanOrNull == true }
-                ?.get("email")?.jsonPrimitive?.contentOrNull
+                ?: return@map result
+            // A `CLAUDE_CODE_OAUTH_TOKEN` login reports no email, e.g. {"loggedIn":true,"authMethod":"oauth_token"}
+            val account = status["email"]?.jsonPrimitive?.contentOrNull ?: TOKEN_ACCOUNT
             // AgentService expects Cursor's "Logged in as <user>" format
-            if (email == null) result else result.copy(output = "Logged in as $email")
+            result.copy(output = "Logged in as $account")
         }
-
-    override suspend fun listChats(): Either<AppError, List<String>> =
-        fileCli.list("-1 ${agentspawnSessions()}/*.jsonl")
-            .map { lines ->
-                lines.map { it.trim().substringAfterLast('/').removeSuffix(".jsonl") }
-                    .filter { it.isNotBlank() && !it.contains(':') }
-                    .distinct()
-            }
 
     override suspend fun clear() {
         fileCli.delete(agentspawnSessions())
