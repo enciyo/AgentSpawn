@@ -30,6 +30,7 @@ import org.enciyo.agentspawn.api.AgentDto
 import org.enciyo.agentspawn.api.AgentLifecycleEvent
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.AgentStatus
+import org.enciyo.agentspawn.api.AgentUsage
 import org.enciyo.agentspawn.api.CreateAgentRequest
 import org.enciyo.agentspawn.api.CreateUserRequest
 import org.enciyo.agentspawn.api.LoginResponse
@@ -65,6 +66,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -134,6 +136,25 @@ class OwnershipTest {
         val response = client.get("/agents/a1") { bearerAuth(login(userB)) }
 
         assertEquals(HttpStatusCode.NotFound, response.status)
+    }
+
+    @Test
+    fun `usage of each turn adds up on the chat total`() = runBlocking {
+        chatOf(userA, "a1")
+
+        agents.addUsage("a1", userA.userId, AgentUsage(inputTokens = 100, outputTokens = 10, costUsd = 0.25))
+        val total = agents.addUsage("a1", userA.userId, AgentUsage(inputTokens = 50, outputTokens = 5, costUsd = 0.5))
+
+        assertEquals(AgentUsage(inputTokens = 150, outputTokens = 15, costUsd = 0.75), total)
+        assertEquals(total, agents.agentById("a1", userA.userId)?.usage)
+    }
+
+    @Test
+    fun `user B cannot add usage to A agent`() = runBlocking {
+        chatOf(userA, "a1")
+
+        assertFailsWith<IllegalArgumentException> { agents.addUsage("a1", userB.userId, AgentUsage(inputTokens = 1)) }
+        assertEquals(AgentUsage(), agents.agentById("a1", userA.userId)?.usage)
     }
 
     @Test

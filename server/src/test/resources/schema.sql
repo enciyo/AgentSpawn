@@ -37,7 +37,11 @@ CREATE TABLE agent (
     -- The agent's ACP session id; assigned via session/new on the first run
     "sessionId"  VARCHAR(255),
     -- Epoch millis of the last successful PR open/update; drives worktree cleanup
-    "prOpenedAt" BIGINT
+    "prOpenedAt" BIGINT,
+    -- Running token and cost totals over all turns
+    "inputTokens"  BIGINT           NOT NULL DEFAULT 0,
+    "outputTokens" BIGINT           NOT NULL DEFAULT 0,
+    "costUsd"      DOUBLE PRECISION NOT NULL DEFAULT 0
 );
 
 -- Sessions are deleted per user; every agent query filters by owner and chat

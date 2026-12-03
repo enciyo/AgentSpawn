@@ -31,6 +31,7 @@ class AcpException(message: String) : Exception(message)
 class AcpConnection private constructor(
     private val process: Process,
     private val onUpdate: suspend (SessionUpdate) -> Unit,
+    private val onCost: suspend (UsageCost) -> Unit,
 ) : AutoCloseable {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -73,6 +74,7 @@ class AcpConnection private constructor(
             method == AcpMethod.SessionUpdate.value -> {
                 val update = json.decodeFromJsonElement(SessionNotification.serializer(), message.params ?: return).update
                 val type = update["sessionUpdate"]?.jsonPrimitive?.contentOrNull
+                if (type == USAGE_UPDATE) json.decodeFromJsonElement(UsageUpdate.serializer(), update).cost?.let { onCost(it) }
                 if (type in SessionUpdate.SUPPORTED) onUpdate(json.decodeFromJsonElement(SessionUpdate.serializer(), update))
             }
 
@@ -143,6 +145,7 @@ class AcpConnection private constructor(
     }
 
     companion object {
+        private const val USAGE_UPDATE = "usage_update"
         private const val STDERR_TAIL = 20
         private const val FORCE_KILL_DELAY_SECONDS = 2L
         private val PERMISSION_PREFERENCE = listOf("allow_always", "allow_once")
@@ -159,10 +162,11 @@ class AcpConnection private constructor(
             command: String,
             workingDir: String,
             onUpdate: suspend (SessionUpdate) -> Unit = {},
+            onCost: suspend (UsageCost) -> Unit = {},
         ): AcpConnection {
             val process = launcher.start(user, command, workingDir)
             println("[ACP] started: $command (cwd=$workingDir, pid=${process.pid()})")
-            return AcpConnection(process, onUpdate).also { it.startReading() }
+            return AcpConnection(process, onUpdate, onCost).also { it.startReading() }
         }
     }
 }

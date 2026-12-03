@@ -4,6 +4,7 @@ import org.enciyo.agentspawn.api.AgentDto
 import org.enciyo.agentspawn.api.AgentMessageDto
 import org.enciyo.agentspawn.api.AgentProvider
 import org.enciyo.agentspawn.api.AgentStatus
+import org.enciyo.agentspawn.api.AgentUsage
 
 enum class MainPane {
     Chat,
@@ -102,6 +103,8 @@ data class MessageState(
     val isApproving: Boolean = false,
     val errorMessage: String? = null,
     val isLoading: Boolean = false,
+    /** Running token and cost total of the open chat. */
+    val usage: AgentUsage = AgentUsage(),
 )
 
 sealed interface ChatEvent {

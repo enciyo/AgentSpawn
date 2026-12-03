@@ -102,6 +102,29 @@ internal data class PromptRequest(
 @Serializable
 internal data class PromptResponse(
     val stopReason: String = "end_turn",
+    val usage: PromptUsage? = null,
+)
+
+/** Token counts of one `session/prompt` turn. */
+@Serializable
+internal data class PromptUsage(
+    val inputTokens: Long = 0,
+    val outputTokens: Long = 0,
+    val cachedReadTokens: Long = 0,
+    val cachedWriteTokens: Long = 0,
+)
+
+/** `usage_update.cost`: what the turn cost so far. */
+@Serializable
+data class UsageCost(
+    val amount: Double = 0.0,
+    val currency: String = "",
+)
+
+/** The only part of `usage_update` we read; the rest (context size) is not tracked. */
+@Serializable
+internal data class UsageUpdate(
+    val cost: UsageCost? = null,
 )
 
 /** Agent → client `session/update` notification; skipped without decoding if the [update] type isn't supported. */

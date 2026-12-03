@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
+import org.enciyo.agentspawn.api.AgentUsage
 import androidx.compose.material3.MaterialTheme
 import org.enciyo.agentspawn.ui.design.AppDropdownMenu
 import androidx.compose.material3.Surface
@@ -65,6 +66,7 @@ internal fun StatusLine(
     isChatStarted: Boolean,
     isChatRunning: Boolean = false,
     isLoading: Boolean,
+    usage: AgentUsage = AgentUsage(),
     modifier: Modifier = Modifier,
 ) {
     val canInteract = !isLoading
@@ -82,6 +84,13 @@ internal fun StatusLine(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (usage.totalTokens > 0) {
+                Text(
+                    text = usage.label(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             ModelSelector(
                 selectedModel = state.selectedModel,
                 models = state.filteredModels,

@@ -16,6 +16,8 @@ data class AgentDto(
     val userId: Int,
     /** ACP session id; null for pre-ACP agents (whose session id is then [id]). */
     val sessionId: String? = null,
+    /** Running token and cost total over all of the chat's turns. */
+    val usage: AgentUsage = AgentUsage(),
 ) {
     /** Started without a repository: runs in an empty local workspace, never pushes or opens a PR. */
     val isScratch: Boolean get() = repository.isBlank()

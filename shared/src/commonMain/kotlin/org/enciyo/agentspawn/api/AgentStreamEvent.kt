@@ -29,6 +29,11 @@ sealed interface AgentStreamEvent {
     @SerialName("turn_ended")
     data class TurnEnded(val stopReason: String) : AgentStreamEvent
 
+    /** The chat's usage total, sent after each turn that reports usage; absolute, so replaying it is harmless. */
+    @Serializable
+    @SerialName("usage")
+    data class Usage(val total: AgentUsage) : AgentStreamEvent
+
     @Serializable
     @SerialName("error")
     data class Error(val message: String) : AgentStreamEvent

@@ -386,6 +386,10 @@ class AgentService(
             prompt = prompt,
             model = model,
             onSession = { if (it != sessionId) agentRepository.updateSessionId(chatId, userId, it) },
+            onUsage = { turn ->
+                val total = agentRepository.addUsage(chatId, userId, turn)
+                streamHub.emit(chatId, AgentStreamEvent.Usage(total))
+            },
         )
             .catch { failure = it.message ?: "Agent failed" }
             .collect { event ->

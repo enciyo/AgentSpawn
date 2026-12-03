@@ -8,6 +8,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import org.enciyo.agentspawn.api.AgentStreamEvent
+import org.enciyo.agentspawn.api.AgentUsage
 import org.enciyo.agentspawn.api.acp.ContentBlock
 import org.enciyo.agentspawn.api.acp.SessionUpdate
 import org.enciyo.agentspawn.cli.ProcessLauncher
@@ -26,15 +27,20 @@ class AcpAgent(
         prompt: String,
         model: String,
         onSession: suspend (String) -> Unit = {},
+        onUsage: suspend (AgentUsage) -> Unit = {},
     ): Flow<AgentStreamEvent> = channelFlow {
-        connect(cwd, onUpdate = { send(AgentStreamEvent.Update(it)) }) { connection ->
+        // The agent reports a turn's cost in `usage_update` while it runs; the last value wins
+        var turnCost: UsageCost? = null
+        connect(cwd, onUpdate = { send(AgentStreamEvent.Update(it)) }, onCost = { turnCost = it }) { connection ->
             val session = connection.openSession(cwd, sessionId)
             onSession(session.id)
             connection.selectModel(session, model)
             send(AgentStreamEvent.TurnStarted)
+            turnCost = null
             send(AgentStreamEvent.Update(SessionUpdate.UserMessageChunk(textBlock(prompt))))
             val result: PromptResponse = connection.call(AcpMethod.SessionPrompt, PromptRequest(session.id, listOf(textBlock(prompt))))
             send(AgentStreamEvent.TurnEnded(result.stopReason))
+            toUsage(result.usage, turnCost)?.let { onUsage(it) }
         }
     }
 
@@ -71,8 +77,9 @@ class AcpAgent(
     private suspend fun <T> connect(
         cwd: String,
         onUpdate: suspend (SessionUpdate) -> Unit = {},
+        onCost: suspend (UsageCost) -> Unit = {},
         block: suspend (AcpConnection) -> T,
-    ): T = AcpConnection.start(launcher, currentUserOrNull(), command, cwd, onUpdate).use { connection ->
+    ): T = AcpConnection.start(launcher, currentUserOrNull(), command, cwd, onUpdate, onCost).use { connection ->
         connection.send(
             AcpMethod.Initialize,
             InitializeRequest(
@@ -113,6 +120,17 @@ class AcpAgent(
     }
 
     private suspend fun loadRequest(cwd: String, sessionId: String) = LoadSessionRequest(sessionId, cwd, mcpServers())
+
+    /** Null when the agent reported neither tokens nor cost. Cost counts only when it is in USD. */
+    private fun toUsage(tokens: PromptUsage?, cost: UsageCost?): AgentUsage? {
+        val usdCost = cost?.takeIf { it.currency.equals("USD", ignoreCase = true) }?.amount ?: 0.0
+        if (tokens == null && usdCost == 0.0) return null
+        return AgentUsage(
+            inputTokens = tokens?.let { it.inputTokens + it.cachedReadTokens + it.cachedWriteTokens } ?: 0,
+            outputTokens = tokens?.outputTokens ?: 0,
+            costUsd = usdCost,
+        )
+    }
 
     private fun textBlock(text: String) = ContentBlock(type = "text", text = text)
 

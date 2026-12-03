@@ -19,6 +19,9 @@ class AgentDao(id: EntityID<Int>) : IntEntity(id) {
     var lastModel by AgentTable.lastModel
     var sessionId by AgentTable.sessionId
     var prOpenedAt by AgentTable.prOpenedAt
+    var inputTokens by AgentTable.inputTokens
+    var outputTokens by AgentTable.outputTokens
+    var costUsd by AgentTable.costUsd
     var userId by AgentTable.userId
 
 }

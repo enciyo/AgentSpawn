@@ -37,6 +37,8 @@ services:
       # agent processes share the server's network and could forge sessions with it.
       # Not required here so docker-compose.dev.yml can set it; the server refuses to start without it.
       DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_USER: ${DATABASE_USER:-}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}
       # KTOR_ENV development would otherwise keep the user homes under $HOME
       USERS_ROOT: /data/users
       ISOLATION_ENABLED: "true"

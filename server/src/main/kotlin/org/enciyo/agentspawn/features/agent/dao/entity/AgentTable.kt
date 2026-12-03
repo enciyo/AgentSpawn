@@ -23,6 +23,11 @@ object AgentTable : IntIdTable("agent") {
     /** Epoch millis when the PR was last opened or updated; the worktree is removed 7 days later. */
     val prOpenedAt = long("prOpenedAt").nullable()
 
+    /** Running usage totals over all turns of the chat. */
+    val inputTokens = long("inputTokens").default(0)
+    val outputTokens = long("outputTokens").default(0)
+    val costUsd = double("costUsd").default(0.0)
+
     /** Owner of the chat. */
     val userId = integer("userId")
         .references(UserTable.id, onDelete = ReferenceOption.CASCADE)

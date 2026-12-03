@@ -2,6 +2,7 @@ package org.enciyo.agentspawn.features.agent
 
 import org.enciyo.agentspawn.api.AgentDto
 import org.enciyo.agentspawn.api.AgentStatus
+import org.enciyo.agentspawn.api.AgentUsage
 import org.enciyo.agentspawn.features.agent.dao.AgentDao
 
 import org.enciyo.agentspawn.features.agent.dao.entity.AgentTable
@@ -32,6 +33,9 @@ interface AgentRepository {
     suspend fun updateSessionId(chatId: String, userId: Int, sessionId: String)
     suspend fun updateLastModel(chatId: String, userId: Int, model: String)
     suspend fun updatePrOpenedAt(chatId: String, userId: Int, epochMillis: Long)
+
+    /** Adds one turn's [usage] to the chat's running total and returns the new total. */
+    suspend fun addUsage(chatId: String, userId: Int, usage: AgentUsage): AgentUsage
 
     /** Chats of every user whose PR was last opened or updated before [epochMillis]; for system jobs only. */
     suspend fun prOpenedBefore(epochMillis: Long): List<AgentDto>
@@ -116,6 +120,15 @@ class AgentRepositoryImpl : AgentRepository {
         }
     }
 
+
+    override suspend fun addUsage(chatId: String, userId: Int, usage: AgentUsage): AgentUsage = suspendTransaction {
+        val updated = AgentDao.findSingleByAndUpdate(chat(chatId, userId)) {
+            it.inputTokens += usage.inputTokens
+            it.outputTokens += usage.outputTokens
+            it.costUsd += usage.costUsd
+        } ?: throw IllegalArgumentException("Agent with chatId $chatId not found")
+        updated.toAgentDto().usage
+    }
 
     private fun ownedBy(userId: Int): Op<Boolean> = AgentTable.userId eq userId
 

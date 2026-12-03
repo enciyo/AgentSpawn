@@ -242,6 +242,7 @@ fun ChatScreen(
                                         state.message.status.isActive ||
                                         state.input.isPending ||
                                         !state.input.isEnabled,
+                                    usage = state.message.usage,
                                 )
                             }
                         }

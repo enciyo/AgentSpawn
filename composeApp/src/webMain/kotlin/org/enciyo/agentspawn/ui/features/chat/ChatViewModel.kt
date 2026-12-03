@@ -356,6 +356,7 @@ class ChatViewModel(
                 when (event) {
                     is AgentStreamEvent.Update -> transcript = transcript.reduce(event.update)
                     is AgentStreamEvent.TurnStarted -> isLive = true
+                    is AgentStreamEvent.Usage -> applyUsage(id, event.total)
                     is AgentStreamEvent.Error -> _event.emit(ChatEvent.ShowError(event.message))
                     is AgentStreamEvent.TurnEnded,
                     is AgentStreamEvent.Done -> Unit
@@ -371,6 +372,16 @@ class ChatViewModel(
             }
         // Run finished (or connection dropped): sync with the authoritative history and status
         fetchAgent(id)
+    }
+
+    /** [total] is absolute, so applying the same event twice (e.g. a stream replay) is harmless. */
+    private fun applyUsage(id: String, total: AgentUsage) {
+        updateDrawer {
+            copy(providerGroups = providerGroups.map { group ->
+                group.copy(agents = group.agents.map { if (it.id == id) it.copy(usage = total) else it })
+            })
+        }
+        if (state.value.drawer.selectedAgentId == id) updateMessage { copy(usage = total) }
     }
 
     private suspend fun fetchAgent(id: String): AgentContentDto? =
@@ -437,7 +448,7 @@ class ChatViewModel(
                     selectedProviderId = providerId,
                 ),
                 input = it.input.copy(text = "", selectedModel = it.input.models.matching(agent.lastModel)),
-                message = it.message.copy(status = agent.status, isLoading = true, messages = emptyList()),
+                message = it.message.copy(status = agent.status, isLoading = true, messages = emptyList(), usage = agent.usage),
                 mainPane = MainPane.Chat,
             )
         }
