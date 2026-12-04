@@ -1,0 +1,18 @@
+# gitleaks yapılandırması: varsayılan kurallar + proje özel istisnaları.
+# Doğrulama: gitleaks git . --config .gitleaks.toml
+
+title = "AgentSpawn gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Derlenmiş/üretilmiş çıktılar ve bağımlılık dosyaları taranmaz"
+paths = [
+  '''(^|/)build/''',
+  '''(^|/)kotlin-js-store/''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.gradle/''',
+  '''(^|/)gradle/wrapper/''',
+  '''gradlew(\.bat)?$''',
+]

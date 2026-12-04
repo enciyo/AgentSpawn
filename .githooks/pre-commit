@@ -1,0 +1,10 @@
+#!/bin/sh
+# Commit öncesi staged değişikliklerde gizli bilgi (token, şifre, anahtar) arar.
+# Kurulum: git config core.hooksPath .githooks
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks bulunamadı. Kurulum: brew install gitleaks" >&2
+  exit 1
+fi
+
+gitleaks protect --staged --redact --config .gitleaks.toml --no-banner
