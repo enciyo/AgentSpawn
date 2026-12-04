@@ -23,6 +23,9 @@ internal class FakeUsers : UserRepository {
     override suspend fun byId(id: Int) = rows.firstOrNull { it.id == id }
     override suspend fun byUsername(username: String) = rows.firstOrNull { it.username == username }
     override suspend fun all() = rows.toList()
+    override suspend fun updatePasswordHash(id: Int, passwordHash: String) {
+        rows.replaceAll { if (it.id == id) it.copy(passwordHash = passwordHash) else it }
+    }
     override suspend fun delete(id: Int) {
         rows.removeAll { it.id == id }
     }

@@ -22,7 +22,10 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
         )
 
         data class Add(val path: String = ".") : Command("add $path")
-        data class Commit(val message: String) : Command("commit -m ${message.shellEscape()}")
+        // The server's users have no git identity of their own, so each commit names its author
+        data class Commit(val message: String, val authorName: String, val authorEmail: String) : Command(
+            "-c user.name=${authorName.shellEscape()} -c user.email=${authorEmail.shellEscape()} commit -m ${message.shellEscape()}"
+        )
         // -B resets a leftover local branch (e.g. from a deleted chat sharing the same clone)
         data class Checkout(val branch: String, val startPoint: String) : Command("checkout -B $branch $startPoint")
         data class Push(val branch: String) : Command("push origin $branch ")
@@ -81,9 +84,9 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
         timeout = GIT_TIMEOUT
     )
 
-    suspend fun commit(branch: String, workSpace: String) = run(
+    suspend fun commit(message: String, authorName: String, authorEmail: String, workSpace: String) = run(
         GitCommand.Workspace(workSpace),
-        GitCommand.Commit(branch),
+        GitCommand.Commit(message, authorName, authorEmail),
         timeout = GIT_TIMEOUT
     )
 

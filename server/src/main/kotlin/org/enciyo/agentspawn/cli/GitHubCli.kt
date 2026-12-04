@@ -35,8 +35,9 @@ class GitHubCli(
         ) :
             Command("pr create --repo $repoPath --title ${title.shellEscape()} --body ${body.shellEscape()} --base $baseBranch --head $headBranch")
 
-        data class Logout(val user: String) :
-            Command("auth logout --hostname github.com --user $user")
+        // gh revokes the OAuth token on logout by default, which also kills any copy of it (e.g. the one in the secret store)
+        data class Logout(val user: String, val revoke: Boolean) :
+            Command("auth logout --hostname github.com --user $user" + if (revoke) "" else " --no-revoke")
 
         data object Repositories :
             Command("repo list --json ${Json.NAME_WITH_OWNER} --limit 200")
@@ -49,6 +50,8 @@ class GitHubCli(
             Command("search repos \"$search\" $owners --json ${Json.FULL_NAME} --limit $limit")
 
         data object UserLogin : Command("api user --template '{{.login}}'")
+        // Tab separated "login name", e.g. "octo\tOcto Cat"; the name may be empty
+        data object UserIdentity : Command("""api user --jq '[.login, .name // ""] | @tsv'""")
         data object OrgQualifiers : Command("api user/orgs --template '{{range .}}org:{{.login}} {{end}}'")
 
         //Branches
@@ -81,9 +84,12 @@ class GitHubCli(
             ) + WITHOUT_ENV_TOKEN,
         )
 
-    /** Removes [user]'s login from hosts.yml; a token given through GH_TOKEN stays untouched. */
-    suspend fun logout(user: String) =
-        run(GHCommand.Logout(user), env = WITHOUT_ENV_TOKEN)
+    /**
+     * Removes [user]'s login from hosts.yml; a token given through GH_TOKEN stays untouched.
+     * With [revoke] false the token stays valid on GitHub, so a copy moved to the secret store keeps working.
+     */
+    suspend fun logout(user: String, revoke: Boolean) =
+        run(GHCommand.Logout(user, revoke), env = WITHOUT_ENV_TOKEN)
 
     suspend fun status() = run(GHCommand.Status)
 
@@ -107,6 +113,8 @@ class GitHubCli(
         run(GHCommand.SearchRepository(search, limit, owners))
 
     suspend fun userLogin() = run(GHCommand.UserLogin)
+
+    suspend fun userIdentity() = run(GHCommand.UserIdentity)
 
     suspend fun orgQualifiers() = run(GHCommand.OrgQualifiers)
 

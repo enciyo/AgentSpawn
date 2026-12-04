@@ -229,7 +229,8 @@ class UserScopedStateTest {
             while IFS= read -r line; do
               id=$(printf '%s' "${'$'}line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
               case "${'$'}line" in
-                *'"session/new"'*) result="{\"sessionId\":\"s1\",\"models\":{\"availableModels\":[{\"modelId\":\"m\",\"name\":\"${'$'}model\"}]}}" ;;
+                *'"initialize"'*) result='{"protocolVersion":1}' ;;
+                *'"session/new"'*) result="{\"sessionId\":\"s1\",\"models\":{\"currentModelId\":\"m\",\"availableModels\":[{\"modelId\":\"m\",\"name\":\"${'$'}model\"}]}}" ;;
                 *) result='{}' ;;
               esac
               printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${'$'}id" "${'$'}result"

@@ -63,6 +63,7 @@ ktor-client-serialization-json = { module = "io.ktor:ktor-serialization-kotlinx-
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
 mcp-sdk-client = { module = "io.modelcontextprotocol:kotlin-sdk-client", version = "0.16.0" }
+acp-sdk = { module = "com.agentclientprotocol:acp", version = "0.35.0" }
 
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgres-version" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari-version" }

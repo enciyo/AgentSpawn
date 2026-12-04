@@ -165,11 +165,12 @@ class AccountsViewModel(
         }
     }
 
+    /** A stored token alone isn't enough: it counts as connected only while GitHub still accepts it. */
     private fun fetchGithubToken() {
         updateGithub { copy(isLoading = true) }
         execute(
             call = { client.tokenGithub() },
-            onSuccess = { result -> updateGithub { copy(isLoading = false, apiKey = result, connected = true) } },
+            onSuccess = { apiKey -> fetchGithubStatus(apiKey) },
             onError = { e ->
                 updateGithub { copy(isLoading = false) }
                 val msg = e.message.orEmpty()
@@ -180,13 +181,27 @@ class AccountsViewModel(
         )
     }
 
+    private fun fetchGithubStatus(apiKey: String) {
+        execute(
+            call = { client.statusGithub() },
+            onSuccess = { accounts ->
+                updateGithub { copy(isLoading = false, apiKey = apiKey, connected = accounts.isNotEmpty()) }
+            },
+            onError = { e ->
+                updateGithub { copy(isLoading = false, apiKey = apiKey, connected = false) }
+                _state.update { it.copy(errorMessage = e.message) }
+            },
+        )
+    }
+
     private fun loginGithub() {
         execute(
             call = { client.loginGithub() },
             onSuccess = { result ->
                 updateGithub { copy(code = result.code, redirect = result.openUrl, isLoading = true) }
+                // Polls status, not token: a revoked token still in the store would end the poll at once
                 pollUntil(timeoutMessage = "GitHub login timed out.") {
-                    client.tokenGithub().getOrNull().orEmpty().isNotEmpty()
+                    client.statusGithub().getOrNull().orEmpty().isNotEmpty()
                 }
                     .also { githubPollJob?.cancel(); githubPollJob = it }
                     .invokeOnCompletion { cause ->

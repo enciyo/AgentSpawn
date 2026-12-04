@@ -28,7 +28,18 @@ class InteractiveLogin(
      * A successful result keeps the full output: the caller may need what the CLI printed.
      */
     private val hideSecrets: (String) -> String = { it },
+    /**
+     * Runs the CLI in a pseudo-terminal. Some CLIs print nothing without one.
+     *
+     * Example: `claude setup-token` 2.1.333 writes no login URL to a pipe; under `script` it prints the URL
+     * and "Paste code here if prompted >" at once. A terminal UI reads keys in raw mode, so the code
+     * is followed by a separate `\r` (Enter), not `\n`.
+     */
+    terminal: Boolean = false,
 ) {
+
+    /** Without util-linux `script` (macOS) the CLI runs in a pipe as before; there a browser finishes the login. */
+    private val inTerminal = terminal && terminalAvailable
 
     private var process: Process? = null
     private var outputReader: Thread? = null
@@ -41,7 +52,8 @@ class InteractiveLogin(
             output.setLength(0)
             // `exec` makes the CLI replace the shell, so killing the process kills the CLI too.
             // A user's login runs in its home: an isolated uid may not be able to read the server's cwd.
-            val started = launcher.start(user, "exec $command", workingDir = user?.home ?: ".", env = env, mergeStderr = true)
+            val shellCommand = if (inTerminal) terminalCommand(command) else "exec $command"
+            val started = launcher.start(user, shellCommand, workingDir = user?.home ?: ".", env = env, mergeStderr = true)
             process = started
             outputReader = thread(isDaemon = true) {
                 started.inputStream.bufferedReader().forEachLine { output.appendLine(it) }
@@ -61,7 +73,14 @@ class InteractiveLogin(
         Either.catch {
             pending.outputStream.bufferedWriter().apply {
                 write(code.trim())
-                newLine()
+                if (inTerminal) {
+                    // Enter in the same write is read as part of a paste and doesn't submit the code
+                    flush()
+                    delay(ENTER_DELAY_MILLIS)
+                    write("\r")
+                } else {
+                    newLine()
+                }
                 flush()
             }
             pending.waitFor(waitSeconds, TimeUnit.SECONDS)
@@ -96,8 +115,34 @@ class InteractiveLogin(
 
     private fun raise(message: String): Nothing = throw IllegalStateException(message)
 
-    private companion object {
+    internal companion object {
         /** A helper the CLI started may keep the pipe open after it exits; don't wait on it forever. */
         const val OUTPUT_DRAIN_MILLIS = 2_000L
+
+        /** Gap between a pasted code and Enter, so the terminal UI sees them as two inputs. */
+        const val ENTER_DELAY_MILLIS = 500L
+
+        /** util-linux `script` is in the Docker image; macOS has a BSD `script` with other flags. */
+        val terminalAvailable: Boolean by lazy {
+            runCatching {
+                val process = ProcessBuilder("script", "-V").redirectErrorStream(true).start()
+                process.inputStream.readBytes()
+                process.waitFor() == 0
+            }.getOrDefault(false)
+        }
+
+        /**
+         * Runs [command] under util-linux `script`. `-e` returns the CLI's exit code; the wide terminal keeps
+         * a long URL or token on one line.
+         *
+         * Example: `claude setup-token` becomes
+         * `exec script -qfec 'stty cols 1000 rows 50 2>/dev/null; exec claude setup-token' /dev/null`
+         */
+        fun terminalCommand(command: String): String {
+            val script = "stty cols $TERMINAL_COLUMNS rows 50 2>/dev/null; exec $command"
+            return "exec script -qfec '${script.replace("'", "'\\''")}' /dev/null"
+        }
+
+        private const val TERMINAL_COLUMNS = 1000
     }
 }

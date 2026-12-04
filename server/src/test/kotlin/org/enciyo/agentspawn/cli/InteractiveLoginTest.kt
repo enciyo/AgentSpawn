@@ -53,6 +53,23 @@ class InteractiveLoginTest {
     }
 
     @Test
+    fun `a terminal command runs in a terminal and keeps single quotes`() {
+        // Needs util-linux `script` (Docker image, Linux CI); macOS has none
+        org.junit.Assume.assumeTrue(InteractiveLogin.terminalAvailable)
+        val command = "[ -t 1 ] && echo 'it'\\''s a terminal'"
+        val process = ProcessBuilder("sh", "-c", InteractiveLogin.terminalCommand(command))
+            .redirectErrorStream(true)
+            .redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
+            .start()
+
+        val output = process.inputStream.bufferedReader().readText()
+        process.waitFor()
+
+        assertTrue("it's a terminal" in output, output)
+        assertEquals(0, process.exitValue(), output)
+    }
+
+    @Test
     fun `a failed login hides secrets in its error`() = runBlocking {
         val login = InteractiveLogin(
             "sh -c 'read code; echo \"token: secret-123\"; exit 3'",

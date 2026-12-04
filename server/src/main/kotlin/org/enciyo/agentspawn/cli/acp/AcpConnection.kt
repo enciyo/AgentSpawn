@@ -1,172 +1,114 @@
 package org.enciyo.agentspawn.cli.acp
 
-import kotlinx.coroutines.CompletableDeferred
+import com.agentclientprotocol.annotations.UnstableApi
+import com.agentclientprotocol.client.Client
+import com.agentclientprotocol.client.ClientInfo
+import com.agentclientprotocol.client.ClientOperationsFactory
+import com.agentclientprotocol.client.ClientSession
+import com.agentclientprotocol.common.ClientSessionOperations
+import com.agentclientprotocol.common.SessionCreationParameters
+import com.agentclientprotocol.model.ClientCapabilities
+import com.agentclientprotocol.model.FileSystemCapability
+import com.agentclientprotocol.model.SessionId
+import com.agentclientprotocol.model.SessionUpdate
+import com.agentclientprotocol.protocol.Protocol
+import com.agentclientprotocol.transport.StdioTransport
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
-import org.enciyo.agentspawn.api.acp.SessionUpdate
 import org.enciyo.agentspawn.cli.ProcessLauncher
 import org.enciyo.agentspawn.features.auth.UserContext
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 
 class AcpException(message: String) : Exception(message)
 
+/**
+ * ACP session with one agent process. The ACP SDK ([Client]) speaks JSON-RPC over the process's stdio;
+ * [AgentProcess] owns the process itself.
+ */
+@OptIn(UnstableApi::class)
 class AcpConnection private constructor(
-    private val process: Process,
-    private val onUpdate: suspend (SessionUpdate) -> Unit,
-    private val onCost: suspend (UsageCost) -> Unit,
+    osProcess: Process,
+    onUpdate: suspend (SessionUpdate) -> Unit,
 ) : AutoCloseable {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val writer = process.outputStream.bufferedWriter()
-    private val writeLock = Mutex()
-    private val nextId = AtomicLong()
-    private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
-    private val stderrTail = ArrayDeque<String>()
+    private val process = AgentProcess(osProcess, scope)
+    private val protocol = Protocol(
+        scope,
+        StdioTransport(scope, Dispatchers.IO, input = process.stdoutLines(), output = process::writeLine),
+    )
+    private val client = Client(protocol)
 
-    private fun startReading() {
-        scope.launch {
-            runInterruptible {
-                process.errorStream.bufferedReader().forEachLine { line ->
-                    synchronized(stderrTail) {
-                        stderrTail.addLast(line)
-                        if (stderrTail.size > STDERR_TAIL) stderrTail.removeFirst()
-                    }
-                }
-            }
-        }
-        scope.launch {
-            val reader = process.inputStream.bufferedReader()
-            while (true) {
-                val line = runInterruptible { reader.readLine() } ?: break
-                val message = runCatching { json.decodeFromString(JsonRpcMessage.serializer(), line) }.getOrNull() ?: continue
-                runCatching { dispatch(message) }
-                    .onFailure { println("[ACP] dispatch failed: ${it.message}") }
-            }
-            val reason = AcpException("ACP agent exited: ${stderr().ifBlank { "no output" }}")
-            pending.values.forEach { it.completeExceptionally(reason) }
-            pending.clear()
-        }
-    }
-
-    private suspend fun dispatch(message: JsonRpcMessage) {
-        val method = message.method
-        val id = message.id
-        when {
-            method != null && id != null -> respondToAgent(id, method, message.params)
-            method == AcpMethod.SessionUpdate.value -> {
-                val update = json.decodeFromJsonElement(SessionNotification.serializer(), message.params ?: return).update
-                val type = update["sessionUpdate"]?.jsonPrimitive?.contentOrNull
-                if (type == USAGE_UPDATE) json.decodeFromJsonElement(UsageUpdate.serializer(), update).cost?.let { onCost(it) }
-                if (type in SessionUpdate.SUPPORTED) onUpdate(json.decodeFromJsonElement(SessionUpdate.serializer(), update))
-            }
-
-            method == null && id != null -> {
-                val deferred = pending.remove((id as? JsonPrimitive)?.longOrNull ?: return) ?: return
-                val error = message.error
-                if (error != null) deferred.completeExceptionally(AcpException(error.describe()))
-                else deferred.complete(message.result as? JsonObject ?: JsonObject(emptyMap()))
-            }
-        }
-    }
-
-    private suspend fun respondToAgent(id: JsonElement, method: String, params: JsonObject?) {
-        val response = when (method) {
-            AcpMethod.SessionRequestPermission.value -> {
-                val options = params?.let { json.decodeFromJsonElement(RequestPermissionRequest.serializer(), it).options }.orEmpty()
-                val option = PERMISSION_PREFERENCE.firstNotNullOfOrNull { kind ->
-                    options.firstOrNull { it.kind == kind }
-                } ?: options.firstOrNull()
-                val outcome = option?.let { PermissionOutcome.Selected(it.optionId) } ?: PermissionOutcome.Cancelled
-                JsonRpcResponse(
-                    id = id,
-                    result = json.encodeToJsonElement(RequestPermissionResponse.serializer(), RequestPermissionResponse(outcome)),
-                )
-            }
-
-            else -> JsonRpcResponse(
-                id = id,
-                error = JsonRpcError(JsonRpcError.METHOD_NOT_FOUND, "Method not supported by client: $method"),
-            )
-        }
-        write(JsonRpcResponse.serializer(), response)
-    }
-
-    suspend fun request(method: AcpMethod, params: JsonObject): JsonObject {
-        val id = nextId.incrementAndGet()
-        val deferred = CompletableDeferred<JsonObject>()
-        pending[id] = deferred
-        write(JsonRpcRequest.serializer(), JsonRpcRequest(id = id, method = method.value, params = params))
-        return deferred.await()
-    }
-
-    private suspend fun <T> write(serializer: KSerializer<T>, message: T) = writeLock.withLock {
-        withContext(Dispatchers.IO) {
-            writer.write(json.encodeToString(serializer, message))
-            writer.newLine()
-            writer.flush()
-        }
-    }
-
-    private fun stderr() = synchronized(stderrTail) { stderrTail.joinToString("\n") }
+    /** Handles the agent's calls back to us in every session this connection opens. */
+    private val operations: ClientSessionOperations = AutoApprovingOperations(onUpdate)
 
     /**
-     * Stops the whole process tree, not just the `sh -c` wrapper: the agent runs as its child (with node and
-     * language servers under it) and would otherwise be orphaned and keep running after every request.
+     * Runs [block] against the agent. If the agent process died, the SDK's error is replaced with the agent's
+     * stderr, which says why (e.g. not logged in).
      */
+    suspend fun <T> run(block: suspend (Client) -> T): T =
+        try {
+            block(client)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (process.exitsWithin(EXIT_GRACE_MILLIS)) {
+                throw AcpException("ACP agent exited: ${process.stderr().ifBlank { "no output" }}")
+            }
+            throw e
+        }
+
+    suspend fun newSession(parameters: SessionCreationParameters): ClientSession =
+        run { it.newSession(parameters, ClientOperationsFactory { _, _ -> operations }) }
+
+    /** Resumes [sessionId]; the agent replays its history as updates to `onUpdate`. */
+    suspend fun loadSession(sessionId: String, parameters: SessionCreationParameters): ClientSession =
+        run { it.loadSession(SessionId(sessionId), parameters, operations) }
+
+    private suspend fun initialize() {
+        protocol.start()
+        run { it.initialize(CLIENT_INFO) }
+    }
+
     override fun close() {
-        runCatching { writer.close() }
-        // Snapshot first: once the wrapper dies its children are re-parented and no longer its descendants
-        val tree = process.descendants().toList() + process.toHandle()
-        tree.forEach { it.destroy() }
-        // Give them a moment to exit cleanly, then force whatever is left
-        CompletableFuture.runAsync(
-            { tree.filter { it.isAlive }.forEach { it.destroyForcibly() } },
-            CompletableFuture.delayedExecutor(FORCE_KILL_DELAY_SECONDS, TimeUnit.SECONDS),
-        )
+        runCatching { protocol.close() }
+        process.close()
         scope.cancel()
     }
 
     companion object {
-        private const val USAGE_UPDATE = "usage_update"
-        private const val STDERR_TAIL = 20
-        private const val FORCE_KILL_DELAY_SECONDS = 2L
-        private val PERMISSION_PREFERENCE = listOf("allow_always", "allow_once")
+        private const val EXIT_GRACE_MILLIS = 500L
 
-        val json = Json {
-            ignoreUnknownKeys = true
-            explicitNulls = false
-        }
+        /** The agent reads no files and runs no terminals through us; it uses its own tools for that. */
+        private val CLIENT_INFO = ClientInfo(
+            capabilities = ClientCapabilities(
+                fs = FileSystemCapability(readTextFile = false, writeTextFile = false),
+                terminal = false,
+            ),
+        )
 
-        /** Starts [command] for [user]; the caller resolves [user] because reader coroutines run outside its context. */
+        /**
+         * Starts [command] for [user] and runs the ACP `initialize` handshake.
+         * The caller resolves [user] because the SDK's coroutines run outside its context.
+         */
         suspend fun start(
             launcher: ProcessLauncher,
             user: UserContext?,
             command: String,
             workingDir: String,
             onUpdate: suspend (SessionUpdate) -> Unit = {},
-            onCost: suspend (UsageCost) -> Unit = {},
         ): AcpConnection {
-            val process = launcher.start(user, command, workingDir)
-            println("[ACP] started: $command (cwd=$workingDir, pid=${process.pid()})")
-            return AcpConnection(process, onUpdate, onCost).also { it.startReading() }
+            val connection = AcpConnection(launcher.start(user, command, workingDir), onUpdate)
+            println("[ACP] started: $command (cwd=$workingDir, pid=${connection.process.pid})")
+            try {
+                connection.initialize()
+            } catch (e: Throwable) {
+                connection.close()
+                throw e
+            }
+            return connection
         }
     }
 }

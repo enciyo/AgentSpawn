@@ -92,6 +92,8 @@ class ClaudeCli(
                 // The CLI treats an empty token as none: a stored, maybe revoked, token stays out of the new login
                 env = mapOf(SecretKind.CLAUDE.envVar to ""),
                 hideSecrets = ClaudeSetupToken::hide,
+                // `claude setup-token` prints no login URL without a terminal
+                terminal = true,
             )
         }
 
@@ -102,7 +104,8 @@ class ClaudeCli(
     override suspend fun login(): Either<AppError, ShellResult> =
         interactiveLogin().start(currentUser(), waitSeconds = LOGIN_URL_WAIT_SECONDS)
             // A browser on this machine can finish the login right away; its token is then already printed
-            .flatMap { if (it.exitCode == 0) saveSetupToken(it) else Either.Right(it) }
+            // Otherwise the output holds the URL in terminal escapes (`ESC]8;;url BEL`); the client finds it in plain text
+            .flatMap { if (it.exitCode == 0) saveSetupToken(it) else Either.Right(it.copy(output = ClaudeSetupToken.hide(it.output))) }
 
     override suspend fun submitLoginCode(code: String): Either<AppError, ShellResult> =
         interactiveLogin().submitCode(code, waitSeconds = LOGIN_CODE_WAIT_SECONDS)

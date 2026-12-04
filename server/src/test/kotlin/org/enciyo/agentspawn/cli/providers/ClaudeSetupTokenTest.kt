@@ -48,6 +48,45 @@ class ClaudeSetupTokenTest {
     }
 
     @Test
+    fun `hide turns a terminal's login prompt into plain text with a clean URL`() {
+        val esc = "\u001B"
+        val bel = "\u0007"
+        val url = "https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz"
+        // What `claude setup-token` prints under `script`: cursor moves between words, the URL as a link, CR CR LF
+        val output = listOf(
+            "$esc]11;?$bel$esc[c$esc[2GBrowser$esc[10Gdidn't$esc[17Gopen?",
+            "$esc]8;id=13t1voa;$url$bel$url$esc]8;;$bel",
+            "$esc[2GPaste$esc[8Gcode$esc[13Ghere$esc[18Gif$esc[21Gprompted",
+            "$esc[3C$esc[2A$esc(B\u000F$esc[?2004h",
+        ).joinToString("\r\r\n")
+
+        val text = ClaudeSetupToken.hide(output)
+
+        assertTrue("Browser didn't open?" in text, text)
+        assertTrue("Paste code here if prompted" in text, text)
+        // The client takes the first `https://\S+`
+        assertEquals(url, Regex("""https://\S+""").find(text)?.value)
+        assertFalse(text.any { it.isISOControl() && it != '\n' }, text)
+    }
+
+    @Test
+    fun `hide drops box lines so an OAuth error stays readable`() {
+        val esc = "\u001B"
+        val border = "─".repeat(990)
+        val output = listOf(
+            "$esc[2G╭$border╮",
+            "$esc[2G│$esc[4G****thhHxA$esc[1000G│",
+            "$esc[2G╰$border╯",
+            "$esc[2G✘$esc[4GOAuth error: That code wasn't accepted.",
+            "$esc[2GPress$esc[8GEnter$esc[14Gto$esc[17Gretry",
+        ).joinToString("\r\r\n")
+
+        val text = ClaudeSetupToken.hide(output)
+
+        assertEquals("****thhHxA\n✘ OAuth error: That code wasn't accepted.\nPress Enter to retry", text.lines().joinToString("\n") { it.trim() })
+    }
+
+    @Test
     fun `hide keeps output without a token`() {
         assertEquals("Login failed\nTry again", ClaudeSetupToken.hide("Login failed\r\nTry again"))
     }

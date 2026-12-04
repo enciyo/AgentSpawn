@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
+import org.jetbrains.exposed.v1.jdbc.update
 
 data class User(val id: Int, val username: String, val passwordHash: String, val isAdmin: Boolean)
 
@@ -17,6 +18,7 @@ interface UserRepository {
     suspend fun byId(id: Int): User?
     suspend fun byUsername(username: String): User?
     suspend fun all(): List<User>
+    suspend fun updatePasswordHash(id: Int, passwordHash: String)
 
     /** Also removes the user's sessions and agents (ON DELETE CASCADE). */
     suspend fun delete(id: Int)
@@ -57,6 +59,12 @@ class UserRepositoryImpl : UserRepository {
     override suspend fun delete(id: Int) {
         suspendTransaction {
             UserTable.deleteWhere { UserTable.id eq id }
+        }
+    }
+
+    override suspend fun updatePasswordHash(id: Int, passwordHash: String) {
+        suspendTransaction {
+            UserTable.update({ UserTable.id eq id }) { it[UserTable.passwordHash] = passwordHash }
         }
     }
 

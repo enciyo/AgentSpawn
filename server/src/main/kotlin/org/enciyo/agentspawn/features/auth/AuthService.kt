@@ -114,9 +114,20 @@ class AuthService(
 
     suspend fun listUsers(): List<UserDto> = users.all().map { it.toDto() }
 
-    /** Creates the first admin from [username]/[password] when no user exists yet. */
+    /**
+     * Creates the first admin from [username]/[password] when no user exists yet. Later starts keep that admin's
+     * password in sync with ADMIN_PASSWORD, so changing it in .env and restarting takes effect.
+     */
     suspend fun bootstrapAdmin(username: String?, password: String?) {
-        if (users.count() == 0L) createFirstAdmin(username, password)
+        if (users.count() == 0L) return createFirstAdmin(username, password)
+        if (username.isNullOrBlank() || password.isNullOrBlank()) return
+        // Only an existing admin: ADMIN_USERNAME must not reset a regular user's password
+        val admin = users.byUsername(username)?.takeIf { it.isAdmin } ?: return
+        if (PasswordHasher.verify(password, admin.passwordHash)) return
+        users.updatePasswordHash(admin.id, PasswordHasher.hash(password))
+        // Sessions opened with the old password end too
+        sessions.deleteForUser(admin.id)
+        println("[Auth] Admin password for '$username' updated from ADMIN_PASSWORD")
     }
 
     private suspend fun createFirstAdmin(username: String?, password: String?) {

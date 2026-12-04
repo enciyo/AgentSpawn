@@ -261,6 +261,38 @@ class AuthServiceTest {
 
 
     @Test
+    fun `a changed ADMIN_PASSWORD replaces the admin's password on the next start and ends its sessions`() = runBlocking {
+        service.bootstrapAdmin("admin", "old")
+        service.login(LoginRequest("admin", "old")).getOrNull()!!
+
+        service.bootstrapAdmin("admin", "new")
+
+        assertTrue(sessions.stored.isEmpty())
+        assertTrue(service.login(LoginRequest("admin", "old")).isLeft())
+        assertTrue(service.login(LoginRequest("admin", "new")).isRight())
+    }
+
+    @Test
+    fun `an unchanged ADMIN_PASSWORD keeps the admin's sessions`() = runBlocking {
+        service.bootstrapAdmin("admin", "pw")
+        service.login(LoginRequest("admin", "pw")).getOrNull()!!
+
+        service.bootstrapAdmin("admin", "pw")
+
+        assertEquals(1, sessions.stored.size)
+    }
+
+    @Test
+    fun `ADMIN_USERNAME naming a regular user does not change that user's password`() = runBlocking {
+        service.bootstrapAdmin("admin", "pw")
+        users.create("ayse", PasswordHasher.hash("ayse-pw"), isAdmin = false)
+
+        service.bootstrapAdmin("ayse", "taken-over")
+
+        assertTrue(service.login(LoginRequest("ayse", "ayse-pw")).isRight())
+    }
+
+    @Test
     fun `bootstrapAdmin needs both username and password`() = runBlocking {
         service.bootstrapAdmin("admin", null)
         service.bootstrapAdmin(null, "pw")

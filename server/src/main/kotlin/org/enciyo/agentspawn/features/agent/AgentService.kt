@@ -165,6 +165,8 @@ class AgentService(
         }
         commitPushAndCreatePr(
             provider = provider,
+            writtenBy = request.provider,
+            model = request.model,
             chatId = chatId,
             repository = request.repository,
             branchName = request.branchName,
@@ -190,6 +192,9 @@ class AgentService(
 
     private suspend fun commitPushAndCreatePr(
         provider: AgentCli,
+        /** Provider and model named in the PR body's attribution note. */
+        writtenBy: String,
+        model: String,
         chatId: String,
         repository: String,
         branchName: String,
@@ -207,7 +212,7 @@ class AgentService(
         val generated = if (custom.isComplete) custom else generateChangeTexts(provider, chatId).bind()
         val commitMessage = custom.commitMessage.ifBlank { generated.commitMessage }
         val prTitle = custom.prTitle.ifBlank { generated.prTitle }
-        val prBody = custom.prBody.ifBlank { generated.prBody }
+        val prBody = withPrAttribution(custom.prBody.ifBlank { generated.prBody }, writtenBy, model)
         githubService.push(id = chatId, message = commitMessage, branch = branchName).bind()
         val pr = githubService.createPullRequest(
             repoUrl = repository,
@@ -264,6 +269,8 @@ class AgentService(
             }
             commitPushAndCreatePr(
                 provider = provider,
+                writtenBy = agent.provider,
+                model = model,
                 chatId = agent.id,
                 repository = agent.repository,
                 branchName = agent.branchName,
@@ -295,6 +302,9 @@ class AgentService(
         launchRun(agent.id, currentUser()) {
             commitPushAndCreatePr(
                 provider = provider,
+                // The model of the run that made the changes awaiting approval
+                writtenBy = agent.provider,
+                model = agent.lastModel,
                 chatId = agent.id,
                 repository = agent.repository,
                 branchName = agent.branchName,

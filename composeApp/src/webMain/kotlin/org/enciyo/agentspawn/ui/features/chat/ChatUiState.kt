@@ -50,7 +50,7 @@ data class DrawerState(
     val providerGroups: List<ProviderGroup> = emptyList(),
     val selectedAgentId: String? = null,
     val selectedProviderId: String = AgentProvider.Cursor.name,
-    val isGrouped: Boolean = true,
+    val isGrouped: Boolean = false,
     val order: ChatOrder = ChatOrder.Newest,
     val statusFilter: ChatStatusFilter = ChatStatusFilter.All,
     val isLoading: Boolean = true,

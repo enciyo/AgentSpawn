@@ -7,6 +7,7 @@ import org.enciyo.agentspawn.AppError
 import org.enciyo.agentspawn.api.GithubStatus
 import org.enciyo.agentspawn.api.ShellResult
 import org.enciyo.agentspawn.cli.Command
+import org.enciyo.agentspawn.cli.Folders
 import org.enciyo.agentspawn.cli.GitCli
 import org.enciyo.agentspawn.cli.GitHubCli
 import org.enciyo.agentspawn.cli.ShellRunner
@@ -47,7 +48,8 @@ class GithubServiceTest {
                 "gh auth token --hostname github.com",
                 "put GITHUB",
                 "gh auth status --json hosts",
-                "gh auth logout --hostname github.com --user octo",
+                // --no-revoke: the stored token is the same token, revoking it would end this login
+                "gh auth logout --hostname github.com --user octo --no-revoke",
             ),
             log,
         )
@@ -110,7 +112,7 @@ class GithubServiceTest {
         withContext(ayse) { service.status() }
 
         assertEquals("gho_new", store.get(7, GITHUB))
-        assertTrue("gh auth logout --hostname github.com --user octo" in log)
+        assertTrue("gh auth logout --hostname github.com --user octo --no-revoke" in log, log.toString())
     }
 
     @Test
@@ -188,7 +190,7 @@ class GithubServiceTest {
         assertEquals(Either.Right("gho_...76"), withContext(ayse) { service.token() })
         assertEquals("", shell.envOf("gh auth token")["GH_TOKEN"])
         assertEquals("gho_file9876", store.get(7, GITHUB))
-        assertTrue("gh auth logout --hostname github.com --user octo" in log, log.toString())
+        assertTrue("gh auth logout --hostname github.com --user octo --no-revoke" in log, log.toString())
     }
 
     @Test
@@ -198,6 +200,57 @@ class GithubServiceTest {
         val token = withContext(ayse) { service.token() }
 
         assertEquals(Either.Left(AppError.NotFound("no oauth token found for github.com")), token)
+    }
+
+    @Test
+    fun `push commits with the account's name and login at agentspawn com, since the server's users have no git identity`(): Unit =
+        runBlocking {
+            val git = "git -C ${Folders.getProjectFolder("c1")}"
+            shell.answers["$git status --porcelain"] = ok("1")
+            shell.answers["gh api user --jq"] = ok("octo\tOcto Cat\n")
+
+            val result = withContext(ayse) { service.push(id = "c1", message = "feat: x", branch = "feature") }
+
+            assertTrue(result.isRight(), result.toString())
+            assertTrue("$git -c user.name='Octo Cat' -c user.email='octo@agentspawn.com' commit -m 'feat: x'" in log, log.toString())
+        }
+
+    @Test
+    fun `without a name the commit uses the login, from output trimmed of the empty name`(): Unit = runBlocking {
+        val git = "git -C ${Folders.getProjectFolder("c1")}"
+        shell.answers["$git status --porcelain"] = ok("1")
+        // What the shell runner returns for "octo\t\n" after trimming
+        shell.answers["gh api user --jq"] = ok("octo")
+
+        val result = withContext(ayse) { service.push(id = "c1", message = "feat: x", branch = "feature") }
+
+        assertTrue(result.isRight(), result.toString())
+        assertTrue("$git -c user.name='octo' -c user.email='octo@agentspawn.com' commit -m 'feat: x'" in log, log.toString())
+    }
+
+    @Test
+    fun `a failed commit stops the push, so no PR is opened without the changes`(): Unit = runBlocking {
+        val git = "git -C ${Folders.getProjectFolder("c1")}"
+        shell.answers["$git status --porcelain"] = ok("1")
+        shell.answers["gh api user --jq"] = ok("octo")
+        shell.answers["$git -c user.name"] = failed("Author identity unknown")
+
+        val result = withContext(ayse) { service.push(id = "c1", message = "feat: x", branch = "feature") }
+
+        assertTrue(result.leftOrNull() is AppError.Internal, result.toString())
+        assertTrue(log.none { it.contains(" push origin ") }, log.toString())
+    }
+
+    @Test
+    fun `push without uncommitted changes skips the commit, as when the agent committed itself`(): Unit = runBlocking {
+        val git = "git -C ${Folders.getProjectFolder("c1")}"
+        shell.answers["$git status --porcelain"] = ok("0")
+
+        val result = withContext(ayse) { service.push(id = "c1", message = "feat: x", branch = "feature") }
+
+        assertTrue(result.isRight(), result.toString())
+        assertTrue(log.none { it.contains(" commit -m ") }, log.toString())
+        assertTrue(log.any { it.contains(" push origin feature") }, log.toString())
     }
 
     private companion object {

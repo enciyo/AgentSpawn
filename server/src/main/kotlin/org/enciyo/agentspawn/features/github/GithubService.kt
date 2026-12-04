@@ -54,6 +54,7 @@ class GithubService(
     companion object {
         private val ONE_TIME_CODE_REGEX = Regex("""one-time code:\s*([A-Z0-9-]+)""", RegexOption.IGNORE_CASE)
         private val authStatusJson = Json { ignoreUnknownKeys = true }
+        private const val COMMIT_EMAIL_DOMAIN = "agentspawn.com"
     }
 
 
@@ -120,9 +121,28 @@ class GithubService(
         branch: String,
     ) = either {
         val folder = Folders.getProjectFolder(id)
-        gitCli.add(workSpace = folder).bind()
-        gitCli.commit(message, workSpace = folder).bind()
-        gitCli.push(branch = branch, workSpace = folder).bind()
+        ensureSuccess(gitCli.add(workSpace = folder).bind(), "git add failed")
+        // The agent may have committed its changes itself; then there is nothing left to commit
+        if (gitCli.hasChangeList(folder).bind()) {
+            val author = commitAuthor().bind()
+            val commit = gitCli.commit(message, author.name, author.email, workSpace = folder).bind()
+            ensureSuccess(commit, "git commit failed")
+        }
+        // Stops here on failure, so no PR is opened for a branch without the changes
+        ensureSuccess(gitCli.push(branch = branch, workSpace = folder).bind(), "git push failed")
+    }
+
+    /**
+     * The connected GitHub account as commit author, e.g. `Octo Cat <octo@agentspawn.com>`.
+     * The email always follows `<login>@agentspawn.com`; a missing name falls back to the login.
+     */
+    private suspend fun commitAuthor() = either {
+        val identity = ensureSuccess(gitHubCli.userIdentity().bind(), "GitHub user lookup failed").output
+        // Shell output is trimmed, so an empty trailing name drops: "octo\t" arrives as "octo"
+        val fields = identity.trim().split("\t")
+        val login = fields[0].ifBlank { raise(AppError.Internal("Unexpected GitHub user: $identity")) }
+        val name = fields.getOrElse(1) { "" }
+        CommitAuthor(name = name.ifBlank { login }, email = "$login@$COMMIT_EMAIL_DOMAIN")
     }
 
     suspend fun hasChangelist(id: String) = either {
@@ -167,8 +187,9 @@ class GithubService(
         val accounts = authAccounts().bind()
         // Only once the store has a token: a failed store must leave the login in hosts.yml
         val fileLogins = if (hasStoredToken) accounts.filter { it.isSavedByGh } else emptyList()
-        // A failed logout is retried on the next status call
-        fileLogins.forEach { gitHubCli.logout(it.login) }
+        // A failed logout is retried on the next status call.
+        // No revoke: the stored token is the same token, revoking it would end the login it just finished.
+        fileLogins.forEach { gitHubCli.logout(it.login, revoke = false) }
         (accounts - fileLogins.toSet())
             .filter { it.state == AuthAccount.SUCCESS }
             .map { GithubStatus(name = it.login, active = it.active, scopes = it.scopeList()) }
@@ -217,7 +238,8 @@ class GithubService(
         secretStore.delete(userId, SecretKind.GITHUB)
         // Also logins still in hosts.yml, e.g. a device login whose token was not moved to the store yet
         authAccounts().bind().filter { it.isSavedByGh }.forEach {
-            gitHubCli.logout(it.login).bind()
+            // Disconnecting, so the token may be revoked on GitHub too
+            gitHubCli.logout(it.login, revoke = true).bind()
         }
         true
     }
@@ -286,6 +308,8 @@ class GithubService(
             .onFailure { print(it) }
             .getOrElse { emptyList() }
 }
+
+private data class CommitAuthor(val name: String, val email: String)
 
 /** `gh auth status --json hosts`, e.g. `{"hosts":{"github.com":[{"state":"success","login":"octo",...}]}}`. */
 @Serializable

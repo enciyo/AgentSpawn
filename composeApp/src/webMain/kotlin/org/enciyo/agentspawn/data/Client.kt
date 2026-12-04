@@ -212,6 +212,11 @@ class Client(private val httpClient: HttpClient) {
         httpClient.get("github/token")
     }
 
+    /** Accounts whose token GitHub accepts; empty when the stored token is revoked or expired. */
+    suspend fun statusGithub() = fetch<List<GithubStatus>> {
+        httpClient.get("github/status")
+    }
+
     suspend fun searchBranch(q: String, repo: String) = fetch<List<String>> {
         httpClient.post("github/branch") {
             contentType(ContentType.Application.Json)
