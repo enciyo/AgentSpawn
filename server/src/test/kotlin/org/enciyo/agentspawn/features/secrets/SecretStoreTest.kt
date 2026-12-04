@@ -11,7 +11,6 @@ import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
@@ -89,11 +88,25 @@ class SecretStoreTest {
         store.put(ayse, SecretKind.GITHUB, "ghp_ayse")
 
         suspendTransaction { UserSecretTable.update({ UserSecretTable.userId eq ayse }) { it[userId] = mehmet } }
-        assertFailsWith<IllegalStateException> { store.get(mehmet, SecretKind.GITHUB) }
-        assertFailsWith<IllegalStateException> { store.envFor(mehmet) }
+        assertNull(store.get(mehmet, SecretKind.GITHUB))
+        assertEquals(emptyMap(), store.envFor(mehmet))
 
         suspendTransaction { UserSecretTable.update({ UserSecretTable.userId eq mehmet }) { it[userId] = ayse; it[kind] = SecretKind.CLAUDE } }
-        assertFailsWith<IllegalStateException> { store.get(ayse, SecretKind.CLAUDE) }
+        assertNull(store.get(ayse, SecretKind.CLAUDE))
+    }
+
+    @Test
+    fun `a secret that can't be decrypted is skipped and saving it again replaces it`(): Unit = runBlocking {
+        val ayse = users.create("ayse", "h", isAdmin = false).id
+        val otherKey = SecretStoreImpl(SecretCipher(testSecretsKey(seed = 2)))
+        otherKey.put(ayse, SecretKind.GITHUB, "ghp_old_key")
+        store.put(ayse, SecretKind.CLAUDE, "sk-ant-ayse")
+
+        // e.g. after SECRETS_KEY changed: the other secrets still reach the user's processes
+        assertEquals(mapOf("CLAUDE_CODE_OAUTH_TOKEN" to "sk-ant-ayse"), store.envFor(ayse))
+
+        store.put(ayse, SecretKind.GITHUB, "ghp_new")
+        assertEquals("ghp_new", store.get(ayse, SecretKind.GITHUB))
     }
 
     @Test
@@ -103,7 +116,7 @@ class SecretStoreTest {
 
         val otherKey = SecretStoreImpl(SecretCipher(testSecretsKey(seed = 2)))
 
-        assertFailsWith<IllegalStateException> { otherKey.get(ayse, SecretKind.GITHUB) }
+        assertNull(otherKey.get(ayse, SecretKind.GITHUB))
     }
 
     @Test

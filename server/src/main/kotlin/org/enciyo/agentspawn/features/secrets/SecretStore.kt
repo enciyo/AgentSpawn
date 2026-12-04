@@ -21,13 +21,13 @@ interface SecretStore {
     /** Saves [value], replacing the user's earlier secret of the same [kind]. */
     suspend fun put(userId: Int, kind: SecretKind, value: String)
 
-    /** The plaintext, or `null` when the user has none of this [kind]. */
+    /** The plaintext, or `null` when the user has none of this [kind] or it can't be decrypted. */
     suspend fun get(userId: Int, kind: SecretKind): String?
 
     /** Does nothing when there is no such secret. */
     suspend fun delete(userId: Int, kind: SecretKind)
 
-    /** Env vars for the user's processes, e.g. `{GH_TOKEN=ghp_...}`; only the kinds the user has saved. */
+    /** Env vars for the user's processes, e.g. `{GH_TOKEN=ghp_...}`; only the kinds the user has saved and that decrypt. */
     suspend fun envFor(userId: Int): Map<String, String>
 }
 
@@ -62,7 +62,9 @@ class SecretStoreImpl(private val cipher: SecretCipher) : SecretStore {
     }
 
     override suspend fun envFor(userId: Int): Map<String, String> =
-        sealedSecrets(userId).entries.associate { (kind, sealed) -> kind.envVar to decrypt(userId, kind, sealed) }
+        sealedSecrets(userId).entries
+            .mapNotNull { (kind, sealed) -> decrypt(userId, kind, sealed)?.let { kind.envVar to it } }
+            .toMap()
 
     private suspend fun sealedSecrets(userId: Int): Map<SecretKind, SealedSecret> = suspendTransaction {
         UserSecretTable.selectAll()
@@ -70,11 +72,15 @@ class SecretStoreImpl(private val cipher: SecretCipher) : SecretStore {
             .associate { it[UserSecretTable.kind] to SealedSecret(it[UserSecretTable.ciphertext], it[UserSecretTable.nonce]) }
     }
 
-    private fun decrypt(userId: Int, kind: SecretKind, sealed: SealedSecret): String = try {
+    /**
+     * `null` for a wrong SECRETS_KEY or a row moved to another user. Treated as no secret, so the user's processes
+     * (the login that saves it again among them) still run; that save replaces the row.
+     */
+    private fun decrypt(userId: Int, kind: SecretKind, sealed: SealedSecret): String? = try {
         cipher.decrypt(sealed, associatedData(userId, kind))
     } catch (_: AEADBadTagException) {
-        // Wrong SECRETS_KEY, or a row moved to another user; saving the secret again replaces it
-        throw IllegalStateException("The stored $kind secret of user $userId can't be decrypted; save it again")
+        println("[Secrets] the stored $kind secret of user $userId can't be decrypted; ignored until it is saved again")
+        null
     }
 
     private fun ownedBy(userId: Int, kind: SecretKind) =

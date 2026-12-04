@@ -65,7 +65,8 @@ class ChatViewModel(
      * then the current pick: the startup request can land after a chat was opened and must not reset its model.
      */
     private fun loadModels(provider: AgentProvider, preferred: String = "") {
-        viewModelScope.launch {
+        // Only the latest provider's load may apply: an earlier one landing late would show its models
+        relaunch(KEY_MODELS) {
             loadCached(
                 key = ListCache.modelsKey(provider.name),
                 fetch = { client.agentModels(provider) },
@@ -411,14 +412,15 @@ class ChatViewModel(
     private suspend fun fetchAgent(id: String): AgentContentDto? =
         client.getAgent(id)
             .onRight {
-                agentCache.put(id, it)
+                // A running chat comes without history (the stream carries it), so only a finished one is kept
+                if (!it.status.isActive) agentCache.put(id, it)
                 applyContent(it)
             }
             .onLeft {
-                // A cached chat stays on screen when only the refresh failed
-                if (agentCache.get(id) == null) {
-                    updateMessage { copy(errorMessage = it.message, status = AgentStatus.FAILED, isLoading = false) }
-                }
+                // A cached chat stays on screen, but the loading state ends and the failure is shown.
+                // The status stays the chat's own: a failed fetch says nothing about the run.
+                updateMessage { copy(errorMessage = it.message, isLoading = false) }
+                emitError(it)
             }
             .getOrNull()
 
@@ -490,8 +492,8 @@ class ChatViewModel(
         }
         cancel(KEY_REPOS)
         cancel(KEY_BRANCHES)
-        // Show the last known history at once; loadAgent() refreshes it
-        agentCache.get(agent.id)?.let(::applyContent)
+        // Show the last known history at once; loadAgent() refreshes it. A chat running now would be shown finished.
+        agentCache.get(agent.id)?.takeIf { !agent.status.isActive }?.let(::applyContent)
         loadAgent(agent.id)
     }
 
@@ -912,6 +914,7 @@ class ChatViewModel(
     // endregion
 
     companion object {
+        private const val KEY_MODELS = "models"
         private const val KEY_REPOS = "repos"
         private const val KEY_BRANCHES = "branches"
         private const val KEY_LIFECYCLE = "lifecycle"

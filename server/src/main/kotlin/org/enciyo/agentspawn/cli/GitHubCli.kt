@@ -33,7 +33,7 @@ class GitHubCli(
             val baseBranch: String = "main",
             val headBranch: String = "feature-branch",
         ) :
-            Command("pr create --repo $repoPath --title \"$title\" --body \"$body\" --base $baseBranch --head $headBranch")
+            Command("pr create --repo $repoPath --title ${title.shellEscape()} --body ${body.shellEscape()} --base $baseBranch --head $headBranch")
 
         data class Logout(val user: String) :
             Command("auth logout --hostname github.com --user $user")

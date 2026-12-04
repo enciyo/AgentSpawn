@@ -29,7 +29,9 @@ class AcpAgent(
         onSession: suspend (String) -> Unit = {},
         onUsage: suspend (AgentUsage) -> Unit = {},
     ): Flow<AgentStreamEvent> = channelFlow {
-        // The agent reports a turn's cost in `usage_update` while it runs; the last value wins
+        // The agent reports a turn's cost in `usage_update` while it runs; the last value wins.
+        // claude-agent-acp sends the SDK's `total_cost_usd`, which counts from process start (the CLI saves but
+        // never restores it on resume), and every turn runs in its own process, so it is this turn's cost alone.
         var turnCost: UsageCost? = null
         connect(cwd, onUpdate = { send(AgentStreamEvent.Update(it)) }, onCost = { turnCost = it }) { connection ->
             val session = connection.openSession(cwd, sessionId)

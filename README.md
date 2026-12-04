@@ -269,15 +269,7 @@ This starts:
 - **Server (Ktor API)** on port `8080`, connected to the external database
 - **Web UI (Compose JS)** on port `3000`
 
-For local development with its own Postgres container, also set `POSTGRES_PASSWORD` in `.env`. `DATABASE_URL` is built from it automatically (URL-encode special characters like `@ : / ? #`):
-
-```bash
-POSTGRES_PASSWORD=<password>
-```
-
-```bash
-docker compose -f docker-compose.dev.yml up --build
-```
+Schema changes the server needs are in `db/migrations/`; the DB team applies them before a server that needs them is deployed.
 
 Each user's agents run as that user's own Linux account (`as_u<id>`), with a private home under `/data/users`.
 

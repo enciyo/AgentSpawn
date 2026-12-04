@@ -10,3 +10,6 @@ abstract class Command(val str: String) {
 
 }
 
+/** One `sh` word with no expansion: `it's $(x)` → `'it'\''s $(x)'`. For text that isn't ours, e.g. a PR body. */
+internal fun String.shellEscape(): String = "'${replace("'", "'\\''")}'"
+

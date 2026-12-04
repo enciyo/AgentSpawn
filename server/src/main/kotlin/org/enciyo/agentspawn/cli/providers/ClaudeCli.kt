@@ -101,6 +101,8 @@ class ClaudeCli(
 
     override suspend fun login(): Either<AppError, ShellResult> =
         interactiveLogin().start(currentUser(), waitSeconds = LOGIN_URL_WAIT_SECONDS)
+            // A browser on this machine can finish the login right away; its token is then already printed
+            .flatMap { if (it.exitCode == 0) saveSetupToken(it) else Either.Right(it) }
 
     override suspend fun submitLoginCode(code: String): Either<AppError, ShellResult> =
         interactiveLogin().submitCode(code, waitSeconds = LOGIN_CODE_WAIT_SECONDS)

@@ -42,6 +42,9 @@ class GithubService(
     private val branchCache = TtlCache<Pair<Int, String>, List<String>>(2.minutes)
     private val repoLocks = ConcurrentHashMap<String, Mutex>()
 
+    // `gh auth setup-git` writes the user's one ~/.gitconfig; two runs at once fail on its lock file
+    private val setupGitLocks = ConcurrentHashMap<Int, Mutex>()
+
     // Chats opened back to back on the same repo reuse one fetch
     private val fetchCache = TtlCache<String, Unit>(1.minutes)
 
@@ -70,7 +73,9 @@ class GithubService(
         val repoFolder = Folders.getRepoFolder(repoUrl)
         // Same folder for the shell, but a different clone per user: "~" is each user's home
         val repoDir = Folders.getRepoDir(repoUrl)
-        ensureSuccess(gitHubCli.setupGit().bind(), "gh auth setup-git failed")
+        setupGitLocks.computeIfAbsent(currentUser().userId) { Mutex() }.withLock {
+            ensureSuccess(gitHubCli.setupGit().bind(), "gh auth setup-git failed")
+        }
         // Concurrent chats on the same repo must not clone/fetch into the same folder at once
         repoLocks.computeIfAbsent(repoDir) { Mutex() }.withLock {
             if (File(repoDir, ".git").exists()) {
@@ -257,13 +262,15 @@ class GithubService(
         branches.filter { it.contains(key, ignoreCase = true) }
     }
 
-    /** Masked, e.g. `gho_...x9`; from the secret store, or from hosts.yml for a login not moved there yet. */
+    /** Masked, e.g. `gho_...x9`; a login still in hosts.yml (a finished device login) is moved into the store first. */
     suspend fun token() = either {
         val token = secretStore.get(currentUser().userId, SecretKind.GITHUB) ?: run {
             val fileToken = gitHubCli.fileToken().bind()
             if (fileToken.exitCode != 0 || fileToken.output.isBlank()) {
                 raise(AppError.NotFound(fileToken.error.ifBlank { "No GitHub token" }.trim()))
             }
+            // The client polls only this endpoint after a login, so the move happens here too (see status)
+            status().bind()
             fileToken.output.trim()
         }
         "${token.take(4)}...${token.takeLast(2)}"

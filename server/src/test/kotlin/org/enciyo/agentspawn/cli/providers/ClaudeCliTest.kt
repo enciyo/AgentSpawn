@@ -56,6 +56,17 @@ class ClaudeCliTest {
     }
 
     @Test
+    fun `a login that finishes at start saves the token and hides it`() = runBlocking {
+        val claude = ClaudeCli(shell, FileCli(shell), fakeSetupTokenLauncher(waitsForCode = false), store)
+
+        val output = withContext(user) { claude.login() }.getOrNull()?.output.orEmpty()
+
+        assertEquals(token, store.get(user.userId, SecretKind.CLAUDE))
+        assertTrue(ClaudeSetupToken.HIDDEN in output, output)
+        assertFalse(token.takeLast(15) in output, output)
+    }
+
+    @Test
     fun `a login that printed no token is an error and saves nothing`() = runBlocking {
         val claude = ClaudeCli(shell, FileCli(shell), ProcessLauncher(false), store)
 
@@ -124,8 +135,10 @@ class ClaudeCliTest {
      * which token reached it, prints a login URL, waits for the code, then prints [token] colored and cut at
      * 80 columns, like the real terminal UI.
      */
-    private fun fakeSetupTokenLauncher(): ProcessLauncher {
+    private fun fakeSetupTokenLauncher(waitsForCode: Boolean = true): ProcessLauncher {
         val bin = File(home, "bin").apply { mkdirs() }
+        // Without a code wait, the fake finishes at once, like a login a local browser approved
+        val readCode = if (waitsForCode) "printf 'Paste code here if prompted > '; read code" else ":"
         File(bin, "claude").apply {
             writeText(
                 """
@@ -133,8 +146,7 @@ class ClaudeCliTest {
                 [ "${'$'}1" = "setup-token" ] || exit 2
                 echo "token in env: [${'$'}CLAUDE_CODE_OAUTH_TOKEN]"
                 echo "https://claude.ai/oauth/authorize?code=true"
-                printf 'Paste code here if prompted > '
-                read code
+                $readCode
                 printf '\033[33m%s\n%s\033[39m\n\n' '${token.take(80)}' '${token.drop(80)}'
                 echo "Store this token securely. You won't be able to see it again."
                 """.trimIndent()

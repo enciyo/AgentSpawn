@@ -22,6 +22,12 @@ class ListCache(sessionStore: SessionStore) {
     private val serializer = ListSerializer(String.serializer())
 
     init {
+        // Entries from earlier page loads join the LRU, so eviction trims localStorage to MAX_ENTRIES as well
+        runCatching {
+            persistedKeys().map { it.removePrefix(PREFIX) }.forEach { key ->
+                readPersisted(key)?.let { remember(key, it) } ?: localStorage.removeItem(PREFIX + key)
+            }
+        }
         sessionStore.token
             .drop(1)
             .onEach { clear() }
@@ -54,9 +60,8 @@ class ListCache(sessionStore: SessionStore) {
 
     private fun clear() {
         memory.clear()
-        val persistedKeys = (0 until localStorage.length).mapNotNull { localStorage.key(it) }
-            .filter { it.startsWith(PREFIX) }
-        persistedKeys.forEach { localStorage.removeItem(it) }
+        // Blocked storage throws here; that must not end the collector that clears on the next session change
+        runCatching { clearPersisted() }
     }
 
     private fun readPersisted(key: String): List<String>? = runCatching {
@@ -66,6 +71,18 @@ class ListCache(sessionStore: SessionStore) {
     companion object {
         private const val PREFIX = "agentspawn.cache."
         private const val MAX_ENTRIES = 50
+
+        /**
+         * Removes the lists kept in localStorage. [SessionStore] calls it on every login and logout: this cache is
+         * only created with the chat screen, so a session change before that would otherwise leave them in place.
+         */
+        fun clearPersisted() {
+            persistedKeys().forEach { localStorage.removeItem(it) }
+        }
+
+        /** Full localStorage keys of this cache, prefix included. */
+        private fun persistedKeys() = (0 until localStorage.length).mapNotNull { localStorage.key(it) }
+            .filter { it.startsWith(PREFIX) }
 
         fun modelsKey(provider: String) = "models:$provider"
         fun reposKey(query: String) = "repos:$query"

@@ -3,7 +3,7 @@
 # Sıra: server (healthy) → web
 # docker compose up --build → API: 8080, Web: 3000
 # Needs a .env (never committed) with DATABASE_URL and SECRETS_KEY, plus ADMIN_USERNAME/ADMIN_PASSWORD for the first start.
-# Local development with its own Postgres: see docker-compose.dev.yml.
+# Schema changes for the DB team: db/migrations/.
 
 services:
   server:
@@ -36,7 +36,7 @@ services:
       # Connection string from the DB team, e.g. postgresql://user:password@host:5432/db?sslmode=require
       # (a jdbc:postgresql:// URL works too). It holds the password, so it lives only in .env:
       # agent processes share the server's network and could forge sessions with it.
-      # Not required here so docker-compose.dev.yml can set it; the server refuses to start without it.
+      # Empty when unset; the server refuses to start without it.
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_USER: ${DATABASE_USER:-}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}

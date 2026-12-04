@@ -27,4 +27,13 @@ class GitCliTest {
             shell.calls.map { it.command },
         )
     }
+
+    @Test
+    fun `shellEscape keeps quotes and substitutions literal for sh`() {
+        val text = "it's \"done\" \$(echo hacked) `id`"
+
+        val process = ProcessBuilder("sh", "-c", "printf %s ${text.shellEscape()}").start()
+
+        assertEquals(text, process.inputStream.bufferedReader().readText())
+    }
 }

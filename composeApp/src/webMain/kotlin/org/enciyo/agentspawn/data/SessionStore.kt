@@ -16,11 +16,14 @@ class SessionStore {
     val token: StateFlow<String?> = _token.asStateFlow()
 
     fun save(token: String) {
+        // Cached lists belong to the previous user
+        ListCache.clearPersisted()
         localStorage.setItem(TOKEN_KEY, token)
         _token.value = token
     }
 
     fun clear() {
+        ListCache.clearPersisted()
         localStorage.removeItem(TOKEN_KEY)
         _token.value = null
     }

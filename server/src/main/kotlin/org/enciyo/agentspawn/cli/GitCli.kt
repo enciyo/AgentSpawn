@@ -22,7 +22,7 @@ class GitCli(shellRunner: ShellRunner) : Cli(shellRunner) {
         )
 
         data class Add(val path: String = ".") : Command("add $path")
-        data class Commit(val message: String) : Command("commit -m '$message'")
+        data class Commit(val message: String) : Command("commit -m ${message.shellEscape()}")
         // -B resets a leftover local branch (e.g. from a deleted chat sharing the same clone)
         data class Checkout(val branch: String, val startPoint: String) : Command("checkout -B $branch $startPoint")
         data class Push(val branch: String) : Command("push origin $branch ")

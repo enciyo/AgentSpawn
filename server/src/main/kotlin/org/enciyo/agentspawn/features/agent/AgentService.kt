@@ -103,7 +103,9 @@ class AgentService(
         val updates = when {
             agent.status.isActive -> emptyList()
             else -> streamHub.lastRun(id)
-                ?: historyCache.getOrLoad(userKey(id)) { acp { agent.provider.provide().acp.history(projectDir(id), agent.sessionKey) } }
+                // No workspace, no history to load: WorktreeCleanup removed it, or provisioning failed before it existed
+                ?: if (!File(projectDir(id)).exists()) emptyList()
+                else historyCache.getOrLoad(userKey(id)) { acp { agent.provider.provide().acp.history(projectDir(id), agent.sessionKey) } }
                     .onLeft { println("[ACP] history unavailable for $id: ${it.message}") }
                     // An empty list here would look like an empty chat and overwrite the client's cached history
                     .mapLeft { AppError.Internal("Chat history could not be loaded") }
@@ -392,8 +394,10 @@ class AgentService(
             model = model,
             onSession = { if (it != sessionId) agentRepository.updateSessionId(chatId, userId, it) },
             onUsage = { turn ->
-                val total = agentRepository.addUsage(chatId, userId, turn)
-                streamHub.emit(chatId, AgentStreamEvent.Usage(total))
+                // Bookkeeping only: a failed write (e.g. the chat was deleted meanwhile) must not fail a finished turn
+                runCatching { agentRepository.addUsage(chatId, userId, turn) }
+                    .onSuccess { streamHub.emit(chatId, AgentStreamEvent.Usage(it)) }
+                    .onFailure { println("[Usage] not saved for $chatId: ${it.message}") }
             },
         )
             .catch { failure = it.message ?: "Agent failed" }

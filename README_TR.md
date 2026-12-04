@@ -269,16 +269,7 @@ Bu komut şunları başlatır:
 - **Server (Ktor API)** — `8080` portu, harici veritabanına bağlanır
 - **Web UI (Compose JS)** — `3000` portu
 
-Kendi Postgres container'ıyla yerel geliştirme için ayrıca `POSTGRES_PASSWORD` verin ve `DATABASE_URL`'i ona yönlendirin:
-
-```bash
-POSTGRES_PASSWORD=<şifre>
-DATABASE_URL=postgresql://postgresql:<aynı şifre>@postgres:5432/agentspawn
-```
-
-```bash
-docker compose -f docker-compose.dev.yml up --build
-```
+Sunucunun ihtiyaç duyduğu şema değişiklikleri `db/migrations/` altındadır; DB ekibi bunları, onlara ihtiyaç duyan sunucu yayına alınmadan önce uygular.
 
 Her kullanıcının agent'ları o kullanıcının kendi Linux hesabıyla (`as_u<id>`) çalışır; ev klasörü `/data/users` altında ve yalnızca ona açıktır.
 

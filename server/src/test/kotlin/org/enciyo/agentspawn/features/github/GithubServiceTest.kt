@@ -181,11 +181,14 @@ class GithubServiceTest {
     }
 
     @Test
-    fun `token falls back to the hosts yml login`(): Unit = runBlocking {
+    fun `token moves the hosts yml login into the store`(): Unit = runBlocking {
         shell.answers["gh auth token"] = ok("gho_file9876\n")
+        shell.answers["gh auth status"] = ok(statusJson(account("octo", "GH_TOKEN", active = true), account("octo", HOSTS_YML)))
 
         assertEquals(Either.Right("gho_...76"), withContext(ayse) { service.token() })
         assertEquals("", shell.envOf("gh auth token")["GH_TOKEN"])
+        assertEquals("gho_file9876", store.get(7, GITHUB))
+        assertTrue("gh auth logout --hostname github.com --user octo" in log, log.toString())
     }
 
     @Test
